@@ -4,7 +4,7 @@ on:
     branches: [main]
   push:
     branches: [main]
-    paths: ['rust/**', 'port/**', 'src/puzzles/**', 'src/words/**', 'release/**', 'tools/Dockerfile', 'tools/*releases.py', '.github/workflows/rust.yml']
+    paths: ['rust/**', 'port/**', 'src/puzzles/**', 'src/words/**', 'release/**', 'DESIGN.md', 'tools/Dockerfile', 'tools/*releases.py', '.github/workflows/rust.yml']
   workflow_dispatch:
 permissions:
   contents: read

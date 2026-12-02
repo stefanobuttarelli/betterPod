@@ -80,7 +80,7 @@ def main():
     if existing_tag.returncode == 0 and existing_tag.stdout.strip() != target:
         raise ValueError(f"Existing tag {tag} points at a different commit")
     # Tag the source that actually carries this exact package and manifest.
-    diff = run("git", "diff", target, "HEAD", "--", "rust", "src", "port", "release", "tools/Dockerfile")
+    diff = run("git", "diff", target, "HEAD", "--", "rust", "src", "port", "release", "DESIGN.md", "tools/Dockerfile")
     if diff:
         raise ValueError("Source or package changed after the release commit")
     with tempfile.TemporaryDirectory(prefix="betterpod-release-") as tmp:

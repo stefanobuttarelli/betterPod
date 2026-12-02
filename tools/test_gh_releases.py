@@ -93,7 +93,7 @@ class PublicationTests(unittest.TestCase):
                 return '[[{"tag_name": "v1.0"}]]'
             if args == ("git", "log", "--format=%H %s"):
                 return f"{'b' * 40} Merge release PR\n{self.target} v{version}: release\n"
-            if args == ("git", "diff", self.target, "HEAD", "--", "rust", "src", "port", "release", "tools/Dockerfile"):
+            if args == ("git", "diff", self.target, "HEAD", "--", "rust", "src", "port", "release", "DESIGN.md", "tools/Dockerfile"):
                 return ""
             if args[:3] == ("gh", "release", "create"):
                 notes.append(Path(args[args.index("--notes-file") + 1]).read_text())

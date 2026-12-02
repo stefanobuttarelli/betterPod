@@ -1,9 +1,9 @@
 # Design contract
 
-This file is mandatory for UI work. The console product is the established
-iPod-style betterPod interface implemented in Go. The Rust rewrite must port
-that interface and its behavior. A rewrite, a new feature or a different
-rendering engine does not authorize a redesign.
+This file is mandatory for UI work. The Rust console player follows the
+established iPod-style interface and behavior. The Go reference paths below
+refer to the archived source. Run `sh rust/tools/prepare-go-reference.sh <dir>`
+to extract that source for comparison.
 
 Explicit user instructions take precedence. Otherwise, use the Go component
 and flow before inventing a replacement. When a detail is unspecified here,

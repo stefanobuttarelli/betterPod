@@ -71,7 +71,7 @@ def prepare_go(source,target):
  shutil.copy2(source/'rust/tools/visual-parity-go-test.go',target/'src/visual_parity_test.go')
  shutil.copy2(source/'rust/tools/visual-parity-games-go-test.go',target/'src/visual_parity_games_test.go')
  shutil.copy2(source/'rust/tools/visual-parity-maintenance-go-test.go',target/'src/visual_parity_maintenance_test.go')
- (target/'diagnostic-patch.json').write_text(json.dumps({'disabled_constructor_watchers':changes,'rendering_functions_modified':False,'source_ui_sha256':sha(source/'src/ij_ui.go'),'diagnostic_ui_sha256':sha(ui)},indent=2)+'\n')
+ (target/'diagnostic-patch.json').write_text(json.dumps({'disabled_constructor_watchers':changes,'rendering_functions_modified':False,'source_ui_sha256':sha(reference/'src/ij_ui.go'),'diagnostic_ui_sha256':sha(ui)},indent=2)+'\n')
  destination=Path('/out') if Path('/out').is_dir()else source/'build/rust/visual-parity'
  if destination.is_dir():
   shutil.copy2(target/'reference-source.json',destination/'reference-source.json');shutil.copy2(target/'diagnostic-patch.json',destination/'diagnostic-patch.json')
