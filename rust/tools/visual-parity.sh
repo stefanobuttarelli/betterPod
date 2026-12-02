@@ -9,6 +9,7 @@ OUT="$ROOT/build/rust/visual-parity"
 mkdir -p "$OUT"
 python3 rust/tools/visual-parity.py fixtures --root "$OUT"
 if [ "$MODE" = compare ]; then python3 rust/tools/visual-parity.py compare --root "$OUT"; exit; fi
+if [ "$MODE" != rust ]; then sh rust/tools/prepare-go-reference.sh "$OUT/go-reference"; fi
 docker run --rm --network none -v "$ROOT:/repo:ro" -v "$OUT:/out" \
  -v betterpod-gomod:/go/pkg/mod -v betterpod-visual-gocache:/root/.cache/go-build \
  -v betterpod-rust-registry:/opt/cargo/registry -v betterpod-rust-git:/opt/cargo/git \

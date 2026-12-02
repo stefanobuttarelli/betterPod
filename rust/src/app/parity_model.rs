@@ -566,7 +566,7 @@ impl App {
     pub(super) fn reference_about_rows(&self) -> Vec<Row> {
         [
             (
-                concat!("betterPod Rust ", env!("CARGO_PKG_VERSION")),
+                concat!("betterPod ", env!("CARGO_PKG_VERSION")),
                 "betterpod.xyz · r/betterPod",
             ),
             ("Knulli", "Anbernic handhelds with the Allwinner H700"),

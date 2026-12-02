@@ -29,14 +29,15 @@ def release_section(changelog):
 
 
 def verify_package(root, version):
-    source = (root / "src/ij_update.go").read_text()
-    match = re.search(r'BETTERPOD_VERSION\s*=\s*"([^"]+)"', source)
+    source = (root / "rust/Cargo.toml").read_text()
+    match = re.search(r'^version = "([^"]+)"', source, flags=re.M)
     if match is None or match[1] != version:
-        raise ValueError("Source version does not match the CHANGELOG version")
+        raise ValueError("Cargo version does not match the CHANGELOG version")
     channel = "beta" if "-" in version else "latest"
     manifest = json.loads((root / f"release/{channel}-knulli.json").read_text())
     package = f"release/betterpod-v{version}-knulli.zip"
-    if manifest["version"] != version or manifest["path"] != package:
+    if (manifest["version"] != version or manifest["path"] != package
+            or manifest["application"] != "betterpod" or manifest["arch"] != "aarch64-linux"):
         raise ValueError("Release manifest does not match the CHANGELOG version")
     path = root / package
     if path.stat().st_size != manifest["size"]:
@@ -50,7 +51,8 @@ def release_notes(body, version):
     return (body + "\n\n---\n\n### Install\n\n"
             f"Download `betterpod-v{version}-knulli.zip` and unzip it into "
             "`/userdata/roms/ports/`, or use Settings → Software Update. "
-            "Your library and settings are kept.\n\n"
+            "See the repository installation guide for the first upgrade from Go or the "
+            "earlier Rust preview.\n\n"
             "**On a Mac?** [betterPod Share for Mac](https://betterpod.xyz/mac/) "
             "sends songs and albums to betterPod with an 8-digit code.\n")
 
@@ -78,7 +80,7 @@ def main():
     if existing_tag.returncode == 0 and existing_tag.stdout.strip() != target:
         raise ValueError(f"Existing tag {tag} points at a different commit")
     # Tag the source that actually carries this exact package and manifest.
-    diff = run("git", "diff", target, "HEAD", "--", "src", "port", "go.mod", "go.sum", "release")
+    diff = run("git", "diff", target, "HEAD", "--", "rust", "src", "port", "release", "tools/Dockerfile")
     if diff:
         raise ValueError("Source or package changed after the release commit")
     with tempfile.TemporaryDirectory(prefix="betterpod-release-") as tmp:

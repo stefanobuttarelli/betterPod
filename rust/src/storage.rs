@@ -539,6 +539,130 @@ fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
     serde_json::from_reader(File::open(path).ok()?).ok()
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct LegacySettings {
+    volume: Option<f32>,
+    shuffle_mode: String,
+    repeat_mode: String,
+    hold_brightness: Option<u8>,
+    theme: String,
+    youtube: bool,
+    hide_podcasts: bool,
+    screensaver_minutes: u32,
+    screensaver_dim: bool,
+    screensaver_brightness: Option<u8>,
+    screensaver_style: String,
+    screensaver_effect: u32,
+    screensaver_colors: u32,
+    turn_it_apple: bool,
+    share_name: String,
+    beta_updates: bool,
+    game_clock: Vec<String>,
+}
+
+impl From<LegacySettings> for Settings {
+    fn from(old: LegacySettings) -> Self {
+        let defaults = Self::default();
+        Self {
+            volume: old.volume.unwrap_or(defaults.volume),
+            theme: old.theme,
+            shuffle: matches!(old.shuffle_mode.as_str(), "songs" | "albums"),
+            shuffle_mode: old.shuffle_mode,
+            beta_updates: old.beta_updates,
+            repeat: old.repeat_mode,
+            screensaver_seconds: old.screensaver_minutes.saturating_mul(60),
+            apple: old.turn_it_apple,
+            hide_podcasts: old.hide_podcasts,
+            youtube: old.youtube,
+            screensaver_style: old.screensaver_style,
+            screensaver_effect: old.screensaver_effect,
+            screensaver_colors: old.screensaver_colors,
+            game_clock: old.game_clock,
+            hold_brightness: old.hold_brightness.unwrap_or(defaults.hold_brightness),
+            screensaver_dim: if old.screensaver_dim {
+                old.screensaver_brightness.unwrap_or(10)
+            } else {
+                0
+            },
+            sharing_name: old.share_name,
+        }
+        .normalize()
+    }
+}
+
+#[derive(Deserialize)]
+struct LegacyPlayback {
+    track_paths: Vec<PathBuf>,
+    current_index: usize,
+    position: f64,
+    #[serde(default)]
+    current_path: Option<PathBuf>,
+    #[serde(default)]
+    shuffle: bool,
+    #[serde(default)]
+    shuffle_order: Vec<usize>,
+}
+
+impl LegacyPlayback {
+    fn into_playback(self) -> Option<Playback> {
+        let mut seen = std::collections::HashSet::with_capacity(self.track_paths.len());
+        let valid_order = self.shuffle
+            && self.shuffle_order.len() == self.track_paths.len()
+            && self
+                .shuffle_order
+                .iter()
+                .all(|&index| index < self.track_paths.len() && seen.insert(index));
+        let (queue, original_queue) = if valid_order {
+            let queue = self
+                .shuffle_order
+                .iter()
+                .map(|&index| self.track_paths[index].clone())
+                .collect();
+            (queue, Some(self.track_paths))
+        } else {
+            (self.track_paths, None)
+        };
+        let index = self
+            .current_path
+            .filter(|path| queue.get(self.current_index) != Some(path))
+            .and_then(|path| queue.iter().position(|entry| entry == &path))
+            .unwrap_or(self.current_index);
+        Playback {
+            queue,
+            index,
+            position: self.position,
+            paused: true,
+            original_queue,
+        }
+        .normalize()
+    }
+}
+
+/// Seed an unused Rust database from the previous console install.
+pub fn import_legacy_state(legacy: &Path, data: &Path) -> Result<(), String> {
+    let settings = data.join(Kind::Settings.filename());
+    let playback = data.join(Kind::Playback.filename());
+    if data.join(".betterpod-rust.json").exists() {
+        return Ok(());
+    }
+    if !settings.exists() {
+        if let Some(old) = read_json::<LegacySettings>(&legacy.join("ipodjs_settings.json")) {
+            let bytes = serde_json::to_vec(&Settings::from(old)).map_err(|e| e.to_string())?;
+            atomic_write(&settings, &bytes).map_err(|e| e.to_string())?;
+        }
+    }
+    if !playback.exists() {
+        if let Some(old) = read_json::<LegacyPlayback>(&legacy.join(".miyoopod_playback.json"))
+            .and_then(LegacyPlayback::into_playback)
+        {
+            let bytes = serde_json::to_vec(&old).map_err(|e| e.to_string())?;
+            atomic_write(&playback, &bytes).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
 /// Persist directory-entry changes after rename/unlink/create. Linux falls
@@ -756,6 +880,52 @@ pub(crate) fn atomic_write_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cutover_imports_go_state_and_preserves_a_rust_database() {
+        let legacy = temporary("go-cutover");
+        let data = temporary("rust-cutover");
+        let preferences = br#"{"theme":"dark","shuffleMode":"songs","screensaverMinutes":2,"shareName":"Console"}"#;
+        fs::write(legacy.join("ipodjs_settings.json"), preferences).unwrap();
+        fs::write(
+            legacy.join(".miyoopod_playback.json"),
+            br#"{"track_paths":["/music/a.flac","/music/b.flac"],"current_index":0,"current_path":"/music/b.flac","position":42.5,"shuffle":true,"shuffle_order":[1,0]}"#,
+        )
+        .unwrap();
+        import_legacy_state(&legacy, &data).unwrap();
+
+        let store = Store::new(data.clone()).unwrap();
+        let settings = store.load_settings();
+        assert_eq!(settings.theme, "dark");
+        assert_eq!(settings.sharing_name, "Console");
+        assert_eq!(settings.screensaver_seconds, 120);
+        assert!(settings.shuffle);
+        let playback = store.load_playback().unwrap();
+        assert_eq!(
+            playback.queue[playback.index],
+            PathBuf::from("/music/b.flac")
+        );
+        assert_eq!(playback.position, 42.5);
+        assert!(playback.paused);
+        assert_eq!(
+            playback.original_queue.unwrap()[0],
+            PathBuf::from("/music/a.flac")
+        );
+
+        fs::write(legacy.join("ipodjs_settings.json"), br#"{"theme":"light"}"#).unwrap();
+        fs::write(data.join(".betterpod-rust.json"), b"owned").unwrap();
+        fs::remove_file(data.join("playback.json")).unwrap();
+        import_legacy_state(&legacy, &data).unwrap();
+        assert_eq!(store.load_settings().theme, "dark");
+        assert!(store.load_playback().is_none());
+        assert_eq!(
+            fs::read(legacy.join("ipodjs_settings.json")).unwrap(),
+            br#"{"theme":"light"}"#
+        );
+        drop(store);
+        fs::remove_dir_all(legacy).unwrap();
+        fs::remove_dir_all(data).unwrap();
+    }
     #[test]
     fn physical_shuffle_order_survives_restart_and_plain_saves_clear_it() {
         let root = temporary("physical-shuffle-order");

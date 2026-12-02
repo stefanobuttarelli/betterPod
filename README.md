@@ -50,7 +50,7 @@
 - **Playlists:** Music → Playlists → New Playlist… (a name with the keyboard), and **Add to Playlist…** in a song's or an album's options (Y, or holding A), to one there is or a new one. In a playlist, a song's options remove it; a playlist's options delete it. They are plain M3U files in `<music>/Playlists`, so a computer's player reads them too, and any .m3u in the music folder shows up.
 - **YouTube (optional):** turn it on in Settings → YouTube and search in Music → Search → YouTube (or watch: Videos, below). The search bar's gear chooses Videos or Playlists & Albums. On a video's or playlist's page, **Listen** plays it right there (A plays and pauses), without keeping it. A video with chapters becomes an album with a track per chapter, a playlist an album with a track per video. Tracks are tagged M4A with a square cover made from the video's picture. The tools (yt-dlp and Deno, or QuickJS) are downloaded from their official GitHub releases when you turn it on, checked (SHA-256 where published, CPU, a test run) and not shipped. YouTube's terms don't allow downloading: use it for your own or freely licensed videos.
 - **Videos (optional, on the Anbernic):** with YouTube turned on, Videos in the main menu searches YouTube and streams the video in an iPod-style player over the whole screen (360p for a wide video); the title and the time show over the picture for a moment after a key. Pause, 10 s back or on, the volume, the next video of the list. **Recently Watched** goes on where you left off; a video's page in Music → Search → YouTube has **Watch Video** under Listen, and a playlist's **Watch the Videos**. **Download → As Video** (Y) keeps one to watch offline, in **Videos → Downloaded**. Knulli's own ffmpeg decodes the picture; the streams come through betterPod in 10 MB pieces, as yt-dlp fetches them.
-- **Share:** send an album or a song to a friend's betterPod with an 8-digit code (an album's or a song's options → Share; on the other one Music → Receive). It works over the internet or the same Wi-Fi, encrypted from one console to the other, through [magic-wormhole](https://magic-wormhole.readthedocs.io)'s public servers; the songs land in `Shared/` in the music folder. The cover stands on a pedestal while a laser sends it, and is built line by line on the other. The first time, betterPod asks for its name (the one friends see; Settings → Sharing changes it).
+- **Share:** send an album or a song to a friend's betterPod with an 8-digit code (an album's or a song's options → Share; on the other one Music → Receive). It works over the internet or the same Wi-Fi, encrypted from one console to the other, through [magic-wormhole](https://magic-wormhole.readthedocs.io)'s public servers; the songs land in `downloads/Shared/` in the active database. The cover stands on a pedestal while a laser sends it, and is built line by line on the other. The first time, betterPod asks for its name (the one friends see; Settings → Sharing changes it).
 - **betterPod Share for Mac:** a small Mac app that sends songs and albums to a betterPod the same way: drop them on its window, give your friend the 8-digit code. Songs of several albums go with one code and arrive as their albums. [Download it](https://betterpod.xyz/mac/) (see [betterPod Share for Mac](#betterpod-share-for-mac)).
 - **Apps:** Brick and Solitaire, the classic iPod games (Solitaire saves your game); **2048** (after Gabriele Cirulli's game, MIT; your game is kept); **Five Letters**, guess a five-letter word in six tries with an on-screen keyboard (words from SCOWL and ENABLE); **Guess the Song**, a quiz on your own music (a clip plays, pick its title among four, ten rounds); **Puzzles**, twelve from [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/) (MIT): Mines, Sudoku, Net, Flood, Same Game, Fifteen, Light Up, Unruly, Towers, Keen, Pattern and Tents, played with the arrows and kept when you leave; and **Weather**: search for a place and see 10 days of forecast, with glossy animated icons in the spirit of the mid-2000s (data by [Open-Meteo](https://open-meteo.com), free, no account).
 - **Audio quality:**
@@ -66,7 +66,7 @@
   - unplugging pauses the music, like on an iPod;
   - a Bluetooth icon shows in the status bar.
 - **Playback through idle on Knulli.** Music, Listen and videos keep the system's idle battery saver from muting or suspending playback. Its automatic idle settings apply again when playback is paused or stopped. MENU can still turn the screen off while music plays.
-- **Steady UI pacing with audio headroom.** Animations target 30 fps using whole-loop deadlines. Artwork loads in background workers, preference changes are saved in batches, and hidden Cover Flow layers are skipped. Audio keeps its native sample rate, float mixing and existing buffers. [On-device performance measurements](docs/performance.md).
+- **Steady UI pacing with audio headroom.** Animations target 60 fps with display-synchronized rendering. Artwork loads in background workers, preference changes are saved in batches, and hidden Cover Flow layers are skipped. Audio keeps its native sample rate, float mixing and existing buffers. [Console measurements](rust/CONSOLE_QA.md).
 - **The time in the header while you play:** Show the Time in a game's START menu.
 - **Hold switch.** SELECT locks the controls and dims the screen while the music keeps playing.
 - **Light, dark or automatic theme**, with dark from 20:00 to 7:00.
@@ -75,7 +75,7 @@
 - **Genius,** in the main menu when nothing is playing, and in Music under Cover Flow: 50 songs of your library at random start at once, replacing what plays. (Random, despite the name.)
 - **End of the Queue.** When the last song in the queue ends, or you press NEXT on it, a card says so and offers Genius, Go to Music or Not Now (B). After NEXT, the last song plays on under the card.
 - **Album Info.** Hold A (or press Y) on an album, in the lists or in Cover Flow, and choose **Edit** (Album Info, where Delete Album is too); Settings → Library → **Missing Info** lists the albums without an artist or track numbers. **Find Info Online** asks MusicBrainz, iTunes, Deezer and Wikipedia; choosing a result replaces every field it supplies, including existing album, artist, year, genre, song titles and numbers. Complete tracklists with the same song count use numbered order before old titles and lengths. YouTube downloads can recover their original order from their filenames, even after a previous correction saved wrong numbers. Partial matches or different song counts are reported for review; fields absent from the source are kept. For a game rip, Wikipedia gives the composer or the game's developer. Every field can also be typed. **Save Changes** writes the tags into MP3, FLAC, Ogg Vorbis and M4A (AAC / ALAC) files and rereads the album. Only edited fields change; audio, embedded covers and other tags are kept. WAV and AIFF tags can't be saved. **Cover** searches for another cover for any album (the one you choose stays, through rescans). **Add to Another Album** (on the album, or on one song in Songs) merges it into an album the library sees as another one (another folder, another spelling, a bonus disc tagged apart): the files stay as they are, any format, and the database remembers where the songs belong; when their numbers are taken they come after it as the next disc. **Separate Added Songs** sends them back.
-- **Podcasts,** in the main menu under Music, as on the iPod. Search Apple's podcast directory, see a podcast's newest episodes and download them into `<music>/Podcasts/<podcast>/`, tagged, with the podcast's artwork, so each podcast is an album. A downloaded episode plays when chosen; Y on an episode or a podcast deletes what was downloaded (asking first). The podcasts you download from stay listed under the search field. Only the files betterPod downloaded count as downloaded and get deleted. The search goes to Apple; feeds and episodes come from each podcast's own servers, which see the console's IP address, like any podcast app.
+- **Podcasts,** in the main menu under Music, as on the iPod. Search Apple's podcast directory, see a podcast's newest episodes and download them into `downloads/Podcasts/<podcast>/` in the active database, tagged, with the podcast's artwork, so each podcast is an album. A downloaded episode plays when chosen; Y on an episode or a podcast deletes what was downloaded (asking first). The podcasts you download from stay listed under the search field. Only the files betterPod downloaded count as downloaded and get deleted. The search goes to Apple; feeds and episodes come from each podcast's own servers, which see the console's IP address, like any podcast app.
 - **Bluetooth headphones** connect from Settings → Bluetooth (paired ones with A, new ones with Find New Devices), without going back to Knulli.
 - **Now Playing:** START turns the cover over to the album's songs (like Cover Flow); A, A again shows Shuffle and Repeat buttons.
 - **L2 / R2 set the brightness** anywhere, shown in the header.
@@ -119,6 +119,11 @@
 4. In EmulationStation, update the game lists and start **betterPod** from Ports.
 
 The first start scans the music folder. Later starts load the saved library instantly. Settings → Library → **Rescan now** picks up new music.
+
+#### Upgrading to Rust
+
+- **From betterPod 1.1 or 1.2-beta.1:** install 1.2.0 from Settings → Software Update, or extract the release ZIP over the existing installation. Start **betterPod** from Ports. The player reads the existing music folder and imports the library index, compatible preferences and last queue into a fresh Rust database. The old database stays on disk, including old offline videos and game saves.
+- **From the separate betterPod Rust preview:** extract the same ZIP into Ports and launch **betterPod**. It reuses `betterpod-rust/conf`, including its music and database pointers and preview downloads. You can move the old `betterPod Rust.sh` out of Ports and refresh the games list to hide its entry. Keep the `betterpod-rust` folder for your data.
 
 #### Coming from KnulliPod
 
@@ -221,7 +226,7 @@ Music → Internet Archive searches [archive.org](https://archive.org) over Wi-F
 
 - **Results:** each one shows its title, creator, year and license, as archive.org records it (Creative Commons, public domain, or "No license stated"). They come 50 at a time; **More results…** loads the next page.
 - **An item:** **Listen** first: A plays it right there on its row (A again pauses), song after song; A on a track plays that one, Y downloads just it. Nothing is kept (the MP3s are used when there are some). Then a download button for each format it has (FLAC, ALAC, WAV, AIFF, MP3) with its size, and the tracks; selecting a track downloads just that one.
-- **Where it goes:** downloads go to `<music>/Internet Archive/<creator>/<title>/` with the item's cover. The library is rescanned when they finish.
+- **Where it goes:** downloads go to `downloads/Internet Archive/<creator>/<title>/` in the active database with the item's cover. The library is rescanned when they finish.
 
 To open an item you know, type its identifier (the part of the link after `/details/`) and choose **Open item**. This also works for items that archive.org's search doesn't list. The search is not filtered: check the license before you download, and download only what you have the right to.
 
@@ -232,111 +237,34 @@ To open an item you know, type its identifier (the part of the link after `/deta
 Settings → Software Update opens a full-screen page with a download bar. **Check for Updates** reads [`release/latest-knulli.json`](release/latest-knulli.json) from this repository over Wi-Fi. When a newer version is listed, the page shows what's new, and **Download and Install** does the following:
 
 1. downloads the release zip and checks its size and SHA-256;
-2. prepares every new file next to the old one, then puts them in place, keeping the previous binary as `betterpod/betterpod.prev`;
-3. restarts betterPod.
+2. stages the files and keeps a rollback journal while it installs them, with the binary last;
+3. closes the app when it finishes. Start **betterPod** from Ports.
 
 **Beta Versions** (in Settings → Software Update's right column, off by default) also offers betas: versions like `1.1-beta.1`, listed in `release/beta-knulli.json`, to try what comes next before it's out. A beta comes before its version, so the final `1.1` follows `1.1-beta.2`. Turning Beta Versions off doesn't go back: a beta stays until a newer version is out. On GitHub, betas are pre-releases.
 
 betterPod also checks by itself once a day (30 s after start-up, when a day has passed since the last check). When a new version is out, the main menu shows **Update Available**, a shortcut to this page. Nothing is downloaded without asking.
 
-The database (`betterpod/conf`, or the folder chosen in Settings → Database) is never touched. You can also update by hand at any time: copy the new zip over the old installation.
+The Rust database defaults to `betterpod/rust-conf`, or to the earlier preview’s database if present. You can also update by extracting the release ZIP over the existing installation.
 
 ## Options
 
-Advanced switches are environment variables. Uncomment them in `betterPod.sh`:
-
-| Variable | Effect |
-|---|---|
-| `BETTERPOD_SWAP_AB=0` | Swap A and B, if they are reversed on your device |
-| `BETTERPOD_STICK_WHEEL=1` | Turn the stick like the click wheel instead of using it as arrows (faster spin, faster scroll) |
-| `BETTERPOD_WHEEL_STEP=15` | Degrees of stick rotation per wheel step (5–90) |
-| `BETTERPOD_HOLD_BRIGHTNESS=10` | Brightness in Hold, in % (default: a fifth of the current one) |
-| `BETTERPOD_HOLD_ADJUST=0` | Up/down don't change the brightness in Hold |
-| `BETTERPOD_SOFT_VOLUME=1` | Use the app's own volume instead of the console's |
-| `BETTERPOD_MEDIA_KEYS=0` | Ignore headphone buttons |
-| `BETTERPOD_BT_ICON=0` | No Bluetooth icon and no pause on disconnect |
-| `BETTERPOD_VOLUME_KEYS=0` | Don't read the volume keys (the overlay then follows the system volume only) |
-| `BETTERPOD_AUTO_UPDATE_CHECK=0` | No automatic daily check for new versions |
-| `BETTERPOD_PERF=1` | Log frame timings every second (for reporting stutter) |
-| `BETTERPOD_VSYNC=0` | Disable vertical sync |
-| `BETTERPOD_CLASSIC_UI=1` | Use the classic list interface |
-| `BETTERPOD_GO_DRAW=1` | Use the Go pixel loops instead of the default C renderer |
-
-The log is written to `betterpod/betterpod.log`.
+The launcher documents the common `BETTERPOD_RUST_*` environment variables. The [player reference](rust/README.md#runtime-options) covers the other options. The log is written to `betterpod/betterpod-rust.log`.
 
 ## Building from source
 
-You need:
+    rust/tools/build.sh test
+    rust/tools/build.sh knulli
+    rust/tools/package.sh      # dist/betterpod-knulli.zip
 
-- Go 1.24;
-- [zig](https://ziglang.org), installed with `pip install ziglang`, used as the aarch64 C compiler with glibc 2.28;
-- the SDL2 headers and `libSDL2-2.0.so` for aarch64, in a folder with `include/SDL2` and `lib/`.
-
-`SDL2_mixer` (with the ALAC, AAC and 24-bit patches) is linked against the copy shipped in `port/betterpod/libs`.
-
-```sh
-SDL2_SYSROOT=/path/to/sysroot tools/build.sh
-# -> dist/betterpod-knulli.zip   (betterPod.sh + betterpod/, binary: betterpod/betterpod)
-#    dist/betterpod-knulli-bridge.zip   (for installations still called KnulliPod)
-```
-
-The binary is built from the file list (`src/*.go`), not as a package, because `main.go` includes the C files (`main.c`, `audio.c`).
-
-### Docker build and tests
-
-```sh
-tools/docker-build.sh     # dist/betterpod-knulli.zip
-tools/unittest.sh         # playback, updates, tags, streaming and data safety
-```
-
-The Docker build prepares the aarch64 SDL2 sysroot and C cross compiler.
-
-### Source layout
+Docker provides the Rust compiler, the AArch64 SDL2 sysroot and the glibc 2.28 linker. [Build details](rust/README.md#build-and-test-locally).
 
 | Path | Contents |
 |---|---|
-| `src/ij_*.go` | The iPod.js interface: views, Cover Flow, Now Playing, search, sheets, games, themes |
-| `src/main.c`, `src/audio.c` | SDL2 input (gamepad, stick wheel, media keys), display and vsync; SDL_mixer playback with sample-rate switching |
-| `src/library.go`, `src/ij_libinfo.go` | Library scan, album grouping, artwork, scan statistics |
-| `src/datadir.go`, `src/ij_datadir.go` | Database folder and Settings → Database |
-| `src/ij_archive.go` | Music → Internet Archive (search, item, download) |
-| `src/ij_genius.go` | Genius: 50 songs at random, from the main menu |
-| `src/ij_playlists.go` | Playlists: New Playlist, Add to Playlist, removing and deleting; M3U files in `<music>/Playlists` |
-| `src/ij_listen.go` | Listen, on an Internet Archive item, and a YouTube video: a song plays on its row (play, pause), fetched into a temporary folder; the user's music is set aside and comes back |
-| `src/ij_ytstream.go` | Listen to a YouTube video in parts (HTTP ranges over its fragmented audio, each part made a plain M4A) |
-| `src/ij_podcasts.go` | Podcasts (Apple's directory, RSS feeds, episodes) |
-| `src/tagwrite.go` | Writes tags into MP3 (ID3v2), FLAC and Ogg Vorbis files (podcast episodes, Album Info) |
-| `src/tagwrite_m4a.go` | Edits M4A tags, keeping the audio at its original offsets and other metadata intact |
-| `src/ij_albuminfo.go` | Album Info and Missing Info: an album's tags, filled in online or by hand |
-| `src/ij_albummerge.go` | Album Info → Add to Another Album: songs put into another album, kept in the database |
-| `src/ij_infosources.go` | Album Info's sources: MusicBrainz releases, iTunes and Deezer albums with their songs, Wikipedia's infobox |
-| `src/ij_bluetooth.go` | Settings → Bluetooth (bluetoothctl): paired and new devices, their pictures |
-| `src/ij_npextra.go` | Now Playing's card (START) and options row (Shuffle, Repeat) |
-| `src/ij_visualizer.go` | The Visualizer screensaver: the sound's spectrum (FFT) and its effects |
-| `src/ij_2048.go`, `src/ij_quiz.go` | Apps: 2048 and Guess the Song |
-| `src/ij_words.go`, `src/words/` | Apps: Five Letters and its word lists |
-| `src/ij_share.go`, `src/ij_share_draw.go`, `third_party/` | Share and Receive (magic-wormhole: wormhole-william, a SPAKE2) |
-| `mac/` | betterPod Share for Mac: the Go engine (`core/`) and the SwiftUI app (`App/`), built by `.github/workflows/mac.yml` |
-| `src/ij_puzzles.go`, `src/pz_*.go`, `src/puzzles/` | Apps → Puzzles: the front end (`puzzles/pzfe.c` records the drawing, Go replays it) and the puzzles' own C code |
-| `src/ij_columns.go` | Two-column menus (Settings): the right column, moving in and out of it |
-| `src/ij_vizcolors.go` | The Visualizer's colour schemes (A) and the Spectrogram |
-| `src/ij_screensaver.go` | The screensaver: the cover mosaic, its bar, the turned-over card, Settings → Screensaver |
-| `src/ij_musicdir.go`, `src/ij_movemusic_view.go` | Music Folder: moving the music to another card, and its screen |
-| `src/ij_keyboard.go` | The on-screen QWERTY keyboard |
-| `src/ij_youtube.go`, `src/ij_ytdl.go` | YouTube: tools and settings; search, item page, download as albums |
-| `src/ij_video.go`, `src/video.go`, `src/ij_videodl.go` | Videos: the menu, Recently Watched, the player's screen and YouTube's formats; playing (ffmpeg, the frames on the sound's clock, the streams' server); Download Video and Downloaded |
-| `src/ij_ytcoverpick.go` | YouTube: choosing the square cover before a download |
-| `src/ij_m4a.go`, `src/ij_ytcover.go` | M4A cutting and tagging without ffmpeg; square covers from video pictures |
-| `src/ij_covers.go` | Cover search (MusicBrainz, Cover Art Archive), Search All Automatically |
-| `src/ij_coversources.go` | The other cover sources: iTunes, Deezer, Wikipedia |
-| `src/ij_coverpick.go` | Missing Covers: the albums without a cover, each one's results to choose from |
-| `src/ij_update.go` | Settings → Software Update (manifest, download, install, restart) |
-| `src/duration.go` | Track lengths read from the file headers |
-| `src/knulli.go` | Knulli integration: paths, backlight, system volume, Bluetooth |
-| `src/cdraw.c`, `src/cdraw.go`, `src/ij_effects.go` | Optional C pixel loops; Settings → Effects |
-| other `src/*.go` | Player, queue, playback state and settings, shared across the interface |
-| `port/` | Knulli's package: launcher, assets, fonts, bundled libraries  |
-| `tools/` | Knulli's build script and the tools used to recover the v0.20 sources |
+| `rust/src/` | Knulli player, UI, audio, library, data and updates |
+| `src/puzzles/`, `src/words/` | Upstream puzzle engines and word lists used by Rust |
+| `port/` | Knulli launcher, assets, fonts and native libraries |
+| `mac/` | betterPod Share for Mac |
+| `tools/` | Release tooling and historical recovery utilities |
 
 ## How this repository came to be
 

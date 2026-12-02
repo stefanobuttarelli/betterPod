@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare original Go visualizer equations with the Rust port, locally.
 
-Extracts unchanged reference function bodies from the checked-out Go source.
+Extracts unchanged reference function bodies from the archived Go source.
 The input is fixed rational PCM, not a microphone/audio-device recording.
 """
 from pathlib import Path
@@ -9,8 +9,10 @@ import json, os, re, subprocess
 ROOT=Path(__file__).resolve().parents[2]
 OUT=ROOT/'build/rust/saver-reference'
 OUT.mkdir(parents=True,exist_ok=True)
-visual=(ROOT/'src/ij_visualizer.go').read_text()
-colors=(ROOT/'src/ij_vizcolors.go').read_text()
+def reference_source(path):
+    return subprocess.check_output(['git', 'show', '576cebac0daf014f3fb4d0ad0efc83dd1516d081:'+path], cwd=ROOT, text=True)
+visual=reference_source('src/ij_visualizer.go')
+colors=reference_source('src/ij_vizcolors.go')
 def function(source,name):
     match=re.search(r'^func (?:\([^\n]+\) )?'+re.escape(name)+r'\(',source,re.M)
     if not match:raise RuntimeError(name)

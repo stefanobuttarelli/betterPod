@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build/test the separate Rust app. No push, release or console writes.
+# Build and test betterPod for Knulli. No push, release or console writes.
 # Usage: rust/tools/build.sh [native|knulli|test|all]
 set -eu
 cd "$(dirname "$0")/../.."

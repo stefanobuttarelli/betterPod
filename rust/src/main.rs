@@ -21,11 +21,31 @@ fn main() {
         }
         return;
     }
-    if let Err(error) = run() {
-        eprintln!("betterPod Rust: {error}");
+    if let Err(error) = start() {
+        eprintln!("betterPod: {error}");
         std::process::exit(1);
     }
 }
+fn start() -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("BETTERPOD_RUST_FROM_LAUNCHER").is_none() {
+        use std::os::unix::process::CommandExt;
+
+        let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+        // The Go updater execs the replacement binary directly. Enter through
+        // the launcher to set up SDL, data paths and frontend audio ownership.
+        if executable.ends_with("betterpod/betterpod") {
+            let ports = executable
+                .ancestors()
+                .nth(2)
+                .ok_or("Missing Ports folder")?;
+            let error = std::process::Command::new(ports.join("betterPod.sh")).exec();
+            return Err(format!("Start the betterPod launcher: {error}"));
+        }
+    }
+    run()
+}
+
 fn env_path(name: &str, default: impl Into<PathBuf>) -> PathBuf {
     std::env::var_os(name)
         .map(PathBuf::from)
@@ -57,11 +77,45 @@ fn run() -> Result<(), String> {
         .and_then(|s| s.parse::<f64>().ok())
         .unwrap_or(60.0)
         .clamp(15.0, 120.0);
-    eprintln!(
-        "betterPod Rust {} / independent experimental app",
-        env!("CARGO_PKG_VERSION")
-    );
+    eprintln!("betterPod {}", env!("CARGO_PKG_VERSION"));
     eprintln!("Music: {} / data: {}", music.display(), data.display());
+    let installation = env_path("BETTERPOD_RUST_INSTALLATION", cwd.parent().unwrap_or(&cwd));
+    let legacy_conf = env_path(
+        "BETTERPOD_RUST_LEGACY_CONF",
+        installation.join("betterpod/conf"),
+    );
+    let mut protected = Vec::new();
+    protected.push(legacy_conf.clone());
+    if let Some(path) = import.as_ref().and_then(|p| p.parent()) {
+        protected.push(path.to_path_buf());
+    }
+    let legacy_data = env_path("BETTERPOD_RUST_PROTECTED_DATA", legacy_conf);
+    protected.push(legacy_data.clone());
+    maintenance::validate_private_data(&bootstrap, &data, &protected)?;
+    let update_config = updater::Config {
+        installation,
+        current_version: env!("CARGO_PKG_VERSION").into(),
+        // Official packages are AArch64 Linux. An empty override disables a channel.
+        feed: std::env::var("BETTERPOD_RUST_UPDATE_FEED")
+            .ok()
+            .or_else(|| {
+                cfg!(all(target_os = "linux", target_arch = "aarch64"))
+                    .then(|| updater::DEFAULT_FEED.to_string())
+            }),
+        beta_feed: std::env::var("BETTERPOD_RUST_BETA_UPDATE_FEED")
+            .ok()
+            .or_else(|| {
+                cfg!(all(target_os = "linux", target_arch = "aarch64"))
+                    .then(|| updater::DEFAULT_BETA_FEED.to_string())
+            }),
+        allow_beta: false,
+    };
+    if updater::recover_installation_if_needed(&update_config)? {
+        eprintln!("Recovered an interrupted update; reopen betterPod before playback");
+        return Ok(());
+    }
+    std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
+    storage::import_legacy_state(&legacy_data, &data)?;
     let sdl = sdl2::init()?;
     let video = sdl.video()?;
     let audio_subsystem = sdl.audio()?;
@@ -77,7 +131,7 @@ fn run() -> Result<(), String> {
         attr.set_context_profile(sdl2::video::GLProfile::GLES);
         attr.set_context_version(2, 0);
     }
-    let mut builder = video.window("betterPod Rust", 640, 480);
+    let mut builder = video.window("betterPod", 640, 480);
     builder.opengl().position_centered();
     if cfg!(target_os = "linux")
         && std::env::var("BETTERPOD_RUST_FULLSCREEN").is_ok_and(|s| s == "1")
@@ -137,45 +191,6 @@ fn run() -> Result<(), String> {
         renderer.backend, renderer.samples, renderer.art_anisotropy
     );
     let mut input = input::Input::new(&sdl)?;
-    let installation = env_path("BETTERPOD_RUST_INSTALLATION", cwd.parent().unwrap_or(&cwd));
-    let stable = installation.join("betterpod");
-    let mut protected = Vec::new();
-    if stable.join("betterpod").is_file() {
-        protected.push(stable);
-    }
-    if let Some(path) = import.as_ref().and_then(|p| p.parent()) {
-        protected.push(path.to_path_buf());
-    }
-    if let Some(path) = std::env::var_os("BETTERPOD_RUST_PROTECTED_DATA") {
-        protected.push(path.into());
-    }
-    maintenance::validate_private_data(&bootstrap, &data, &protected)?;
-    std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
-    let update_config = updater::Config {
-        installation,
-        current_version: env!("CARGO_PKG_VERSION").into(),
-        // The published Rust channel (GitHub release "rust-latest", made by
-        // .github/workflows/rust.yml) on the console build only (its
-        // packages are AArch64 Linux); an empty variable turns it off.
-        feed: std::env::var("BETTERPOD_RUST_UPDATE_FEED")
-            .ok()
-            .or_else(|| {
-                cfg!(all(target_os = "linux", target_arch = "aarch64"))
-                    .then(|| updater::DEFAULT_FEED.to_string())
-            }),
-        // the beta channel ("rust-beta"), read when Beta Versions is on
-        beta_feed: std::env::var("BETTERPOD_RUST_BETA_UPDATE_FEED")
-            .ok()
-            .or_else(|| {
-                cfg!(all(target_os = "linux", target_arch = "aarch64"))
-                    .then(|| updater::DEFAULT_BETA_FEED.to_string())
-            }),
-        allow_beta: false,
-    };
-    if updater::recover_installation_if_needed(&update_config)? {
-        eprintln!("Recovered an interrupted Rust update; reopen the app before playback");
-        return Ok(());
-    }
     let started = Instant::now();
     let mut previous = started;
     let mut last_present = started;

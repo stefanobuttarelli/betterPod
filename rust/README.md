@@ -1,38 +1,14 @@
-# betterPod Rust — local experiment
+# betterPod for Knulli
 
-A new, independent Rust application for the Anbernic RG35XX Plus / Knulli H700. Its priority is uninterrupted music, followed by a regular interface cadence. The motion target is 60 fps; that is a target to measure on hardware, not a guarantee.
+The Rust player for Anbernic handhelds with the Allwinner H700. Its priority is uninterrupted music, followed by a regular interface cadence. The motion target is 60 fps.
 
-This branch contains an experimental Rust port of the betterPod 1.1 feature set.
-The source-faithful UI and behavior implementation pass is complete locally;
-its finite checks and deferred hardware acceptance are recorded in
-[PARITY.md](PARITY.md). Historical
-prototype results do not validate this expanded workload. The first on-console UI/audio-counter comparison is recorded in
-[CONSOLE_QA.md](CONSOLE_QA.md). The subsequent Sony Bluetooth session, its
-YouTube memory failure and the corrective verification are recorded in
-[BLUETOOTH_QA.md](BLUETOOTH_QA.md). The original app and
-its release artifacts remain available. Rust builds are published as a
-separate app (see Install and update); the Go app's releases and updates are
-unchanged.
+Install the official `betterpod-v<version>-knulli.zip` in `/userdata/roms/ports`. It provides `betterPod.sh` and `betterpod/`. Start **betterPod** from Ports. See the [installation guide](../README.md#upgrading-to-rust) for upgrades from Go or the separate Rust preview.
 
-## Install and update
+Software Update reads `release/latest-knulli.json` and, with **Beta Versions** enabled, `release/beta-knulli.json`. An empty `BETTERPOD_RUST_UPDATE_FEED` or `BETTERPOD_RUST_BETA_UPDATE_FEED` disables the respective channel. After an update finishes, start betterPod again from Ports.
 
-betterPod Rust is published as a separate app beside betterPod (Knulli only).
+The player uses SDL2, the bundled patched SDL_mixer and codec libraries, and the MIT-licensed Simon Tatham puzzle engines. The package includes the original notices and the pinned Rust dependency notices in `THIRD_PARTY_NOTICES.txt`.
 
-1. Download `betterpod-rust-<version>.zip` from the newest "betterPod Rust" pre-release on GitHub.
-2. Extract it into `/userdata/roms/ports`. It adds `betterPod Rust.sh` and `betterpod-rust/` and leaves betterPod alone.
-3. Update the games list and start **betterPod Rust** from Ports.
-
-After that, new versions come through its own **Settings → Software Update**, which shows the Rust version. It reads `latest-rust.json` from the rolling `rust-latest` release (`updater::DEFAULT_FEED`). With **Beta Versions** on it also reads the one on `rust-beta` (`DEFAULT_BETA_FEED`), for versions like `0.3.0-beta.1`, and offers the newer. An empty `BETTERPOD_RUST_UPDATE_FEED` / `BETTERPOD_RUST_BETA_UPDATE_FEED` turns a channel off. After installing, the app closes; start it again from Ports.
-
-A version with a `-` (`0.3.0-beta.1`) is a beta: it goes to `rust-beta` only. To publish a version, raise `version` in `rust/Cargo.toml` (and `Cargo.lock`), add its `## vX.Y.Z` section to `rust/CHANGELOG.md`, and push. `.github/workflows/rust.yml` tests and builds it (in parallel, reusing the cached build image and compiled dependencies), publishes the pre-release `rust-vX.Y.Z` with `betterpod-rust-X.Y.Z.zip`, and points `rust-latest` at it. A push without a new version only keeps the package as an artifact.
-
-## Isolation
-
-The experimental package has its own Ports entry, `betterPod Rust.sh`, and app directory, `betterpod-rust/`. Its settings, playback state, artwork cache and log are separate. The launcher can read the original app's music-folder pointer and library cache, but does not move or modify them. The music directory is shared for playback; tests should use a copied fixture.
-
-Application logic is written in Rust. Native third-party libraries remain: SDL2 for platform access, the existing patched SDL_mixer/codec libraries, and the unchanged MIT-licensed Simon Tatham puzzle engines. Custom game frontends, drawing, input, storage and application logic are Rust. No Go application binary or old custom C frontend is invoked.
-
-Pinned Rust dependency notices are included in `THIRD_PARTY_NOTICES.txt`. Dependencies retain their own licenses, including EUPL-1.2 for magic-wormhole and MPL-2.0 for Symphonia. Native library, puzzle and asset notices are also included in both local packages.
+See [PARITY.md](PARITY.md), [CONSOLE_QA.md](CONSOLE_QA.md) and [BLUETOOTH_QA.md](BLUETOOTH_QA.md) for the port’s validation and on-device measurements.
 
 ## Build and test locally
 
@@ -66,7 +42,7 @@ rust/tools/build.sh knulli
 rust/tools/package.sh
 ```
 
-This produces `build/rust/betterpod-rust.knulli` and `dist/betterpod-rust-experimental.zip`. The build validates AArch64 and a glibc requirement no newer than 2.28. The package uses Knulli's SDL2 plus the patched mixer in its own `libs/` folder. Extraction into Ports is a separate, explicit test step; no script here connects to the console.
+This produces `build/rust/betterpod-rust.knulli` and `dist/betterpod-knulli.zip`. The build validates AArch64 and a glibc requirement no newer than 2.28. The package uses Knulli's SDL2 plus the patched mixer in its own `libs/` folder. Extraction into Ports is a separate, explicit test step; no script here connects to the console.
 
 ## Runtime options
 
@@ -75,7 +51,7 @@ All options use the `BETTERPOD_RUST_` prefix. They do not override the stable ap
 | Variable | Purpose |
 |---|---|
 | `BETTERPOD_RUST_MUSIC_DIR` | Music directory to read. |
-| `BETTERPOD_RUST_DATA_DIR` | Default independent writable state/cache directory. |
+| `BETTERPOD_RUST_DATA_DIR` | Writable state and cache directory. |
 | `BETTERPOD_RUST_BOOTSTRAP_DIR` | Private root for this app's saved data/music pointers. |
 | `BETTERPOD_RUST_IMPORT_CACHE` | Optional old library index to read, without writing it. |
 | `BETTERPOD_RUST_ASSETS_DIR` | Fonts and artwork assets. |
@@ -94,7 +70,7 @@ All options use the `BETTERPOD_RUST_` prefix. They do not override the stable ap
 | `BETTERPOD_RUST_WHEEL_STEP` | Degrees of stick rotation per wheel click, 5–90 (default 15). |
 | `BETTERPOD_RUST_MEDIA_KEYS=0` | Ignore headphone and Bluetooth media buttons. |
 | `BETTERPOD_RUST_AUTO_UPDATE_CHECK=0` | No automatic daily update check; Settings → Software Update still checks by hand. |
-| `BETTERPOD_RUST_INSTALLATION` | Ports root for the independent Rust updater. |
+| `BETTERPOD_RUST_INSTALLATION` | Ports root used by Software Update. |
 | `BETTERPOD_RUST_UPDATE_FEED` | Override the default `rust-latest` manifest URL; an empty value disables this channel. |
 | `BETTERPOD_RUST_BETA_UPDATE_FEED` | Override the `rust-beta` manifest URL, read with Beta Versions on; an empty value disables this channel. |
 
@@ -237,7 +213,7 @@ A local graphics smoke cannot validate every item. Hardware runs must inspect fr
 
 Music transfer and database maintenance use one worker with throttled I/O; Linux also requests low CPU and idle disk priority for that worker. Music is copied, hashed, read back and verified before switching roots. Removing originals requires explicit confirmation and an acknowledgement that application clients have switched. Interrupted music moves retain a manifest that can resume even after the pointer switched. File and directory entries are synced before recording verified copies and before removing originals; Linux uses `syncfs` only when a filesystem does not support directory `fsync`. Other platforms provide best effort for unsupported directory sync. Database moves require flushed state and stopped clients, preserve cover choices, and remove only verified files from this app's allowlist. Clear Artwork preserves deliberately chosen covers; Clear App Data preserves private downloads and tools. The separate Everything Including Tools reset is explicit.
 
-The independent updater uses the Rust feeds described above; **Local build** applies when no update feed is enabled. It rejects Go betterPod manifests, foreign installation markers, untrusted archive paths, symlinks, configuration overwrites, incorrect size/SHA-256 and executables with the wrong architecture. Commit installs the executable last and keeps an on-disk rollback journal. A failed running transaction restores prior files. Startup recovery rolls back an incomplete journal before app clients open; after rollback the process must restart. This is not a fully atomic directory/version switch: native libraries can be loaded before Rust startup recovery runs. The updater therefore rejects replacement of existing codec libraries. Local build/test scripts do not download, apply or publish an update; the GitHub workflow publishes only a new version with release notes.
+The updater uses the Knulli feeds described above; **Local build** applies when no update feed is enabled. It rejects Go betterPod manifests, foreign installation markers, untrusted archive paths, symlinks, configuration overwrites, incorrect size/SHA-256 and executables with the wrong architecture. Commit installs the executable last and keeps an on-disk rollback journal. A failed running transaction restores prior files. Startup recovery rolls back an incomplete journal before app clients open; after rollback the process must restart. This is not a fully atomic directory/version switch: native libraries can be loaded before Rust startup recovery runs. The updater therefore rejects replacement of existing codec libraries. Local build/test scripts do not download, apply or publish an update; the GitHub workflow publishes only a new version with release notes.
 
 Useful local regression commands:
 
@@ -289,11 +265,11 @@ See [WIFI_LIBRARY.md](WIFI_LIBRARY.md) for the protocol, local checks and remain
 
 ## Local data and migration boundaries
 
-There is no automatic migration or replacement of the stable installation. The launcher can read its music pointer and library index; the Rust app creates fresh isolated preferences, playback, subscriptions, game state and private playlists. Original M3U files are imported for reading; the explicit Delete Playlist action can remove a selected M3U after confirmation. New downloads and received music go under the Rust data directory's `downloads/`, and appear in its library alongside the shared music folder.
+The launcher uses `betterpod/rust-conf` on a fresh install and reuses `betterpod-rust/conf` if the earlier preview is present. When upgrading from Go, the player imports the library index, supported preferences and the last queue into the new database. The previous database keeps its original files, including Go-only application state and offline videos. Music and M3U playlists remain in their existing folders. New downloads and received music appear in the library from the active database’s `downloads/` folder.
 
 Database moves include `settings.json`, `playback.json`, `games.json`, `podcasts.json`, `video-history.json`, `curation.json`, private playlists/downloads, saved `videos/` and `chosen-covers/`. `artwork/` is a disposable cache; chosen covers and logical grouping are persistent user choices. All workers and the state writer stop before switching roots; constructing a fresh app reconnects clients to the selected roots. Explicit music transfer, deletion or tag-edit commands are the operations that can change shared music, and must be tested on copied fixtures first.
 
-No branch publication, pull request, stable migration or release is performed by these local build/test tools. The source port and local UI/actor checks do not establish every live-service outcome or physical performance. The separate Anbernic acceptance session must prioritize listening and verify frame timing, controls and Bluetooth with the completed UI workload.
+Local builds and tests use private fixtures. Console acceptance includes listening, frame timing, physical controls and Bluetooth.
 
 Weather animation loops are prepared completely on a worker and published as
 one texture atlas, so a missing phase cannot reset the icon to its still pose.
@@ -318,7 +294,7 @@ backups before further test runs so the failed attempt remains available.
 
 Start the installed app through EmulationStation, including after tests. Its
 native launch releases the display and configures the physical controller.
-Running `bash "betterPod Rust.sh"` directly from SSH while EmulationStation
+Running `bash "betterPod.sh"` directly from SSH while EmulationStation
 owns the framebuffer can freeze Mali scanout and bypass controller setup. The
 frontend helper now refuses that handoff before suspending the frontend.
 
@@ -327,7 +303,7 @@ launch through the firmware's loopback API:
 
 ```sh
 curl --fail --max-time 10 -H 'Content-Type: text/plain' \
-  --data-binary '/userdata/roms/ports/betterPod Rust.sh' \
+  --data-binary '/userdata/roms/ports/betterPod.sh' \
   http://127.0.0.1:1234/launch
 ```
 

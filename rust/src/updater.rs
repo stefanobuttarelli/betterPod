@@ -1,5 +1,4 @@
-//! Independent update channel. No production betterPod/Go manifest is accepted.
-//! Its feed is the "rust-latest" release (DEFAULT_FEED). All network/ZIP/filesystem work
+//! Knulli Software Update. All network, archive and filesystem work
 //! runs on one worker; archives are verified before the install tree changes.
 use crate::storage::{atomic_write, create_dir_all_synced, sync_directory};
 use serde::{Deserialize, Serialize};
@@ -17,9 +16,10 @@ use std::{
     },
     time::Duration,
 };
-const APP: &str = "betterpod-rust";
-const LAUNCHER: &str = "betterPod Rust.sh";
-const BINARY: &str = "betterpod-rust/betterpod-rust";
+const APP: &str = "betterpod";
+const DATA_OWNER: &str = "betterpod-rust";
+const LAUNCHER: &str = "betterPod.sh";
+const BINARY: &str = "betterpod/betterpod";
 const MAX_ARCHIVE: u64 = 256 * 1024 * 1024;
 const MAX_EXPANDED: u64 = 768 * 1024 * 1024;
 #[derive(Clone, Debug)]
@@ -30,14 +30,12 @@ pub struct Config {
     pub beta_feed: Option<String>,
     pub allow_beta: bool,
 }
-/// The manifest of the latest published Rust build: an asset of the
-/// rolling "rust-latest" release (GitHub redirects it to its storage).
+/// The stable Knulli release manifest.
 pub const DEFAULT_FEED: &str =
-    "https://github.com/stefanobuttarelli/betterPod/releases/download/rust-latest/latest-rust.json";
-/// The newest Rust beta (a version like 0.3.0-beta.1), on the rolling
-/// "rust-beta" release; read only with Beta Versions on.
+    "https://raw.githubusercontent.com/stefanobuttarelli/betterPod/main/release/latest-knulli.json";
+/// The beta manifest, read when Beta Versions is enabled.
 pub const DEFAULT_BETA_FEED: &str =
-    "https://github.com/stefanobuttarelli/betterPod/releases/download/rust-beta/latest-rust.json";
+    "https://raw.githubusercontent.com/stefanobuttarelli/betterPod/main/release/beta-knulli.json";
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Manifest {
     pub application: String,
@@ -242,7 +240,7 @@ impl Context<'_> {
 }
 fn validate_manifest(m: &Manifest) -> Result<(), String> {
     if m.application != APP {
-        return Err("This update belongs to another application; stable betterPod packages are never accepted".into());
+        return Err("This package is not for the supported betterPod installation".into());
     }
     if m.arch != "aarch64-linux" {
         return Err("The update is not for the AArch64 Linux Rust app".into());
@@ -467,7 +465,7 @@ fn check_if_due(
     let owner: serde_json::Value =
         serde_json::from_slice(&fs::read(marker).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-    if owner.get("application").and_then(|v| v.as_str()) != Some(APP)
+    if owner.get("application").and_then(|v| v.as_str()) != Some(DATA_OWNER)
         || owner.get("ready").and_then(|v| v.as_bool()) != Some(true)
     {
         return Err("Automatic update cache cannot use another application's data".into());
@@ -606,7 +604,7 @@ fn install_root(config: &Config) -> Result<PathBuf, String> {
     let marker = app.join(".rust-app.json");
     ensure_regular_or_absent(&marker)?;
     if fs::metadata(&marker)
-        .map_err(|_| "This directory is not marked as the independent Rust installation")?
+        .map_err(|_| "This directory is not marked as a betterPod installation")?
         .len()
         > 4096
     {
@@ -641,13 +639,13 @@ fn allowed(path: &Path) -> bool {
     if s == LAUNCHER || s == BINARY {
         return true;
     }
-    if ["betterpod-rust/assets/", "betterpod-rust/libs/"]
+    if ["betterpod/assets/", "betterpod/libs/"]
         .iter()
         .any(|p| s.starts_with(p))
     {
         return true;
     }
-    let Some(name) = s.strip_prefix("betterpod-rust/") else {
+    let Some(name) = s.strip_prefix("betterpod/") else {
         return false;
     };
     !name.contains('/')
@@ -1006,11 +1004,10 @@ fn apply_archive(
             safe_relative(&path)?;
             if entry.is_dir() {
                 if name != APP
-                    && name != "betterpod-rust/conf"
-                    && name != "betterpod-rust/assets"
-                    && name != "betterpod-rust/libs"
-                    && !name.starts_with("betterpod-rust/assets/")
-                    && !name.starts_with("betterpod-rust/libs/")
+                    && name != "betterpod/assets"
+                    && name != "betterpod/libs"
+                    && !name.starts_with("betterpod/assets/")
+                    && !name.starts_with("betterpod/libs/")
                 {
                     return Err("Archive contains a non-whitelisted directory".into());
                 }
@@ -1075,10 +1072,10 @@ fn apply_archive(
             ctx.progress("verify-package", i as u64 + 1, zip_count as u64);
         }
         if !names.contains(&BINARY.to_lowercase()) || !names.contains(&LAUNCHER.to_lowercase()) {
-            return Err("Rust package must contain its binary and separate launcher".into());
+            return Err("betterPod package must contain its binary and launcher".into());
         }
         elf_aarch64(&payload.join(BINARY))?;
-        let marker = payload.join("betterpod-rust/.rust-app.json");
+        let marker = payload.join("betterpod/.rust-app.json");
         if marker.exists() {
             if fs::metadata(&marker).map_err(|e| e.to_string())?.len() > 4096 {
                 return Err("Invalid package installation marker".into());
@@ -1093,11 +1090,11 @@ fn apply_archive(
         // Validate every actual destination before touching installed files.
         for path in &files {
             let target = safe_parent(&root, path)?;
-            if path.starts_with("betterpod-rust/libs")
+            if path.starts_with("betterpod/libs")
                 && target.exists()
                 && sha(&target, ctx)? != sha(&payload.join(path), ctx)?
             {
-                return Err("This prototype cannot replace installed codec libraries; a reviewed separate installation is required".into());
+                return Err("Software Update cannot replace installed codec libraries. Install this package from Ports storage.".into());
             }
         }
         files.sort_by_key(|p| (p == Path::new(BINARY), p.clone()));
@@ -1176,16 +1173,22 @@ mod tests {
             let ports = root.join("ports");
             let app = ports.join(APP);
             fs::create_dir_all(app.join("conf")).unwrap();
-            fs::create_dir(ports.join("betterpod")).unwrap();
+            fs::create_dir(app.join("rust-conf")).unwrap();
+            fs::create_dir(ports.join("betterpod-rust")).unwrap();
             fs::write(
                 app.join(".rust-app.json"),
-                b"{\"application\":\"betterpod-rust\"}",
+                b"{\"application\":\"betterpod\"}",
             )
             .unwrap();
-            fs::write(app.join("betterpod-rust"), b"old Rust binary").unwrap();
+            fs::write(app.join("betterpod"), b"old Rust binary").unwrap();
             fs::write(ports.join(LAUNCHER), b"old launcher").unwrap();
             fs::write(app.join("conf/settings.json"), b"private settings").unwrap();
-            fs::write(ports.join("betterpod/betterpod"), b"stable unchanged").unwrap();
+            fs::write(app.join("rust-conf/settings.json"), b"Rust settings").unwrap();
+            fs::write(
+                ports.join("betterpod-rust/betterpod-rust"),
+                b"preview unchanged",
+            )
+            .unwrap();
             Self {
                 config: Config {
                     installation: ports,
@@ -1214,7 +1217,7 @@ mod tests {
             for (name, data) in [
                 (LAUNCHER, b"#!/bin/sh\n# new Rust launcher\n".as_slice()),
                 (BINARY, elf.as_slice()),
-                ("betterpod-rust/assets/new.txt", b"new asset".as_slice()),
+                ("betterpod/assets/new.txt", b"new asset".as_slice()),
             ] {
                 zip.start_file(name, opts).unwrap();
                 zip.write_all(data).unwrap();
@@ -1238,17 +1241,31 @@ mod tests {
         }
         fn preserved(&self) {
             assert_eq!(
-                fs::read(self.config.installation.join("betterpod/betterpod")).unwrap(),
-                b"stable unchanged"
+                fs::read(
+                    self.config
+                        .installation
+                        .join("betterpod-rust/betterpod-rust")
+                )
+                .unwrap(),
+                b"preview unchanged"
             );
             assert_eq!(
                 fs::read(
                     self.config
                         .installation
-                        .join("betterpod-rust/conf/settings.json")
+                        .join("betterpod/conf/settings.json")
                 )
                 .unwrap(),
                 b"private settings"
+            );
+            assert_eq!(
+                fs::read(
+                    self.config
+                        .installation
+                        .join("betterpod/rust-conf/settings.json")
+                )
+                .unwrap(),
+                b"Rust settings"
             );
         }
     }
@@ -1444,13 +1461,13 @@ mod tests {
         f.preserved();
     }
     #[test]
-    fn package_installs_rust_binary_last_and_preserves_stable_and_data() {
+    fn package_installs_binary_last_and_preserves_data() {
         let f = Fixture::new();
         let (path, m) = f.archive(None);
         f.ctx(|ctx| apply_archive(&f.config, &m, &path, ctx, None).unwrap());
         assert_eq!(fs::read(f.config.installation.join(BINARY)).unwrap(), elf());
         assert_eq!(
-            fs::read(f.config.installation.join("betterpod-rust/assets/new.txt")).unwrap(),
+            fs::read(f.config.installation.join("betterpod/assets/new.txt")).unwrap(),
             b"new asset"
         );
         assert!(!f
@@ -1480,7 +1497,7 @@ mod tests {
         assert!(!f
             .config
             .installation
-            .join("betterpod-rust/assets/new.txt")
+            .join("betterpod/assets/new.txt")
             .exists());
         f.preserved();
     }
@@ -1490,7 +1507,7 @@ mod tests {
         let (path, m) = f.archive(None);
         f.ctx(|ctx| {
             let mut wrong = m.clone();
-            wrong.application = "betterpod".into();
+            wrong.application = "betterpod-rust".into();
             assert!(apply_archive(&f.config, &wrong, &path, ctx, None).is_err());
             wrong = m.clone();
             wrong.sha256 = "0".repeat(64);
@@ -1509,10 +1526,10 @@ mod tests {
     fn traversal_conf_and_duplicate_case_entries_rejected() {
         for name in [
             "../escape",
-            "betterpod-rust/conf/settings.json",
-            "betterpod/betterpod",
-            "betterpod-rust/ASSETS/NEW.TXT",
-            "betterpod-rust/assets/../escape",
+            "betterpod/conf/settings.json",
+            "betterpod-rust/betterpod-rust",
+            "betterpod/assets/NEW.TXT",
+            "betterpod/assets/../escape",
         ] {
             let f = Fixture::new();
             let (path, m) = f.archive(Some((name, b"malicious")));
@@ -1575,7 +1592,7 @@ mod tests {
         f.preserved();
     }
     #[test]
-    fn check_reads_only_independent_manifest_from_loopback_fixture() {
+    fn check_reads_official_manifest_from_loopback_fixture() {
         use std::net::TcpListener;
         let f = Fixture::new();
         let (_, m) = f.archive(None);
@@ -1617,20 +1634,17 @@ mod tests {
         let root = std::env::temp_dir().join(format!("rust-remove-tree-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let work = root.join(".rust-update");
-        for dir in [
-            "payload/betterpod-rust/assets/ipod",
-            "backup/betterpod-rust/libs",
-        ] {
+        for dir in ["payload/betterpod/assets/ipod", "backup/betterpod/libs"] {
             fs::create_dir_all(work.join(dir)).unwrap();
         }
         for i in 0..200 {
             fs::write(
-                work.join(format!("payload/betterpod-rust/assets/ipod/{i}.png")),
+                work.join(format!("payload/betterpod/assets/ipod/{i}.png")),
                 b"x",
             )
             .unwrap();
         }
-        fs::write(work.join("backup/betterpod-rust/libs/lib.so"), b"x").unwrap();
+        fs::write(work.join("backup/betterpod/libs/lib.so"), b"x").unwrap();
         fs::write(work.join("journal.json"), b"{}").unwrap();
         remove_work(&work).unwrap();
         assert!(!work.exists());
@@ -1801,29 +1815,30 @@ mod tests {
         // everything rust/tools/package.sh puts in the zip (the published
         // update package), and nothing outside the app
         for name in [
-            "betterPod Rust.sh",
-            "betterpod-rust/betterpod-rust",
-            "betterpod-rust/README.md",
-            "betterpod-rust/WIFI_LIBRARY.md",
-            "betterpod-rust/VALIDATION.md",
-            "betterpod-rust/PARITY.md",
-            "betterpod-rust/CONSOLE_QA.md",
-            "betterpod-rust/BLUETOOTH_QA.md",
-            "betterpod-rust/THIRD_PARTY_NOTICES.txt",
-            "betterpod-rust/THIRD_PARTY_LICENSES.md",
-            "betterpod-rust/LICENSE.MiyooPod",
-            "betterpod-rust/DESIGN.md",
-            "betterpod-rust/.rust-app.json",
-            "betterpod-rust/port.json",
-            "betterpod-rust/assets/ui_font.ttf",
-            "betterpod-rust/libs/libSDL2_mixer-2.0.so.0",
+            "betterPod.sh",
+            "betterpod/betterpod",
+            "betterpod/README.md",
+            "betterpod/WIFI_LIBRARY.md",
+            "betterpod/VALIDATION.md",
+            "betterpod/PARITY.md",
+            "betterpod/CONSOLE_QA.md",
+            "betterpod/BLUETOOTH_QA.md",
+            "betterpod/THIRD_PARTY_NOTICES.txt",
+            "betterpod/THIRD_PARTY_LICENSES.md",
+            "betterpod/LICENSE.MiyooPod",
+            "betterpod/DESIGN.md",
+            "betterpod/.rust-app.json",
+            "betterpod/port.json",
+            "betterpod/assets/ui_font.ttf",
+            "betterpod/libs/libSDL2_mixer-2.0.so.0",
         ] {
             assert!(allowed(Path::new(name)), "{name} should be allowed");
         }
         for name in [
-            "betterpod-rust/conf/settings.json",
-            "betterpod-rust/x/DESIGN.md",
-            "betterpod/betterpod",
+            "betterpod/conf/settings.json",
+            "betterpod/rust-conf/settings.json",
+            "betterpod/x/DESIGN.md",
+            "betterpod-rust/betterpod-rust",
         ] {
             assert!(!allowed(Path::new(name)), "{name} should be refused");
         }
@@ -1834,10 +1849,7 @@ mod tests {
         let lib = f.config.installation.join(APP).join("libs/libcodec.so");
         fs::create_dir(lib.parent().unwrap()).unwrap();
         fs::write(&lib, b"existing codec").unwrap();
-        let (path, m) = f.archive(Some((
-            "betterpod-rust/libs/libcodec.so",
-            b"incompatible codec",
-        )));
+        let (path, m) = f.archive(Some(("betterpod/libs/libcodec.so", b"incompatible codec")));
         f.ctx(|ctx| {
             assert!(apply_archive(&f.config, &m, &path, ctx, None)
                 .unwrap_err()
@@ -1849,7 +1861,7 @@ mod tests {
         fs::create_dir(&work).unwrap();
         fs::write(
             work.join("journal.json"),
-            b"{\"application\":\"betterpod\",\"complete\":false,\"entries\":[]}",
+            b"{\"application\":\"betterpod-rust\",\"complete\":false,\"entries\":[]}",
         )
         .unwrap();
         assert!(recover_installation_if_needed(&f.config).is_err());

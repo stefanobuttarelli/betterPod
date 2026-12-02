@@ -1,4 +1,4 @@
-# Local Rust experiment only. The stable Go release uses tools/Dockerfile.
+# Knulli Rust compiler and test environment.
 FROM betterpod-build:1
 ARG RUST_VERSION=1.98.1
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo

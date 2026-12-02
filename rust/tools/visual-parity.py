@@ -58,8 +58,10 @@ def fixtures(root):
 
 def prepare_go(source,target):
  if target.exists():shutil.rmtree(target)
- target.mkdir(parents=True);shutil.copytree(source/'src',target/'src');shutil.copytree(source/'third_party',target/'third_party')
- for name in ['go.mod','go.sum']:shutil.copy2(source/name,target/name)
+ reference=Path('/out/go-reference') if Path('/out').is_dir() else source/'build/rust/visual-parity/go-reference'
+ if not reference.is_dir():raise FileNotFoundError('Prepare the archived Go reference with rust/tools/prepare-go-reference.sh')
+ target.mkdir(parents=True);shutil.copytree(reference/'src',target/'src');shutil.copytree(reference/'third_party',target/'third_party')
+ for name in ['go.mod','go.sum']:shutil.copy2(reference/name,target/name)
  hashes={str(p.relative_to(target)):sha(p)for p in sorted(target.rglob('*'))if p.is_file()}
  (target/'reference-source.json').write_text(json.dumps({'copied_source_sha256':hashes,'note':'Current Go1.1 source plus explicitly approved font kerning bugfix; capture watcher changes recorded separately'},indent=2)+'\n')
  ui=target/'src/ij_ui.go';text=ui.read_text();changes=[]

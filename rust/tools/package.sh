@@ -1,63 +1,49 @@
 #!/bin/sh
-# The second Ports app, betterPod Rust: the zip installed by hand the
-# first time, and the update package of its own channel (rust.yml).
+# Package the official Knulli player. Private data is created at runtime.
 set -eu
 cd "$(dirname "$0")/../.."
 [ -x build/rust/betterpod-rust.knulli ] || { echo "Build first: rust/tools/build.sh knulli" >&2; exit 1; }
 PKG=build/rust/package
 rm -rf "$PKG"
-mkdir -p "$PKG/betterpod-rust/conf" dist
-cp 'rust/tools/betterPod Rust.sh' "$PKG/betterPod Rust.sh"
-cp build/rust/betterpod-rust.knulli "$PKG/betterpod-rust/betterpod-rust"
-cp -R port/betterpod/assets port/betterpod/libs "$PKG/betterpod-rust/"
+mkdir -p "$PKG/betterpod" dist
+cp port/betterPod.sh "$PKG/betterPod.sh"
+cp build/rust/betterpod-rust.knulli "$PKG/betterpod/betterpod"
+cp -R port/betterpod/assets port/betterpod/libs "$PKG/betterpod/"
 for file in port/betterpod/LICENSE* port/betterpod/THIRD_PARTY_LICENSES.md; do
-  [ ! -f "$file" ] || cp "$file" "$PKG/betterpod-rust/"
+  [ ! -f "$file" ] || cp "$file" "$PKG/betterpod/"
 done
-cp rust/README.md "$PKG/betterpod-rust/README.md"
-cp rust/WIFI_LIBRARY.md "$PKG/betterpod-rust/WIFI_LIBRARY.md"
-cp rust/VALIDATION.md "$PKG/betterpod-rust/VALIDATION.md"
-cp rust/PARITY.md "$PKG/betterpod-rust/PARITY.md"
-cp rust/CONSOLE_QA.md "$PKG/betterpod-rust/CONSOLE_QA.md"
-cp rust/BLUETOOTH_QA.md "$PKG/betterpod-rust/BLUETOOTH_QA.md"
-cp rust/THIRD_PARTY_NOTICES.txt "$PKG/betterpod-rust/"
-cp DESIGN.md "$PKG/betterpod-rust/DESIGN.md"
-python3 - "$PKG/betterpod-rust" <<'PY'
+cp rust/README.md "$PKG/betterpod/README.md"
+cp rust/WIFI_LIBRARY.md "$PKG/betterpod/WIFI_LIBRARY.md"
+cp rust/VALIDATION.md "$PKG/betterpod/VALIDATION.md"
+cp rust/PARITY.md "$PKG/betterpod/PARITY.md"
+cp rust/CONSOLE_QA.md "$PKG/betterpod/CONSOLE_QA.md"
+cp rust/BLUETOOTH_QA.md "$PKG/betterpod/BLUETOOTH_QA.md"
+cp rust/THIRD_PARTY_NOTICES.txt "$PKG/betterpod/"
+cp DESIGN.md "$PKG/betterpod/DESIGN.md"
+python3 - "$PKG/betterpod" <<'PY'
 import pathlib, sys
 root = pathlib.Path(sys.argv[1])
 for name in ('README.md', 'PARITY.md', 'VALIDATION.md'):
     path = root / name
     path.write_text(path.read_text().replace('(../DESIGN.md)', '(DESIGN.md)'))
 PY
-printf '{"application":"betterpod-rust"}\n' > "$PKG/betterpod-rust/.rust-app.json"
-cat > "$PKG/betterpod-rust/port.json" <<'JSON'
-{
-  "version": 4,
-  "name": "betterpod-rust-experimental.zip",
-  "items": ["betterPod Rust.sh", "betterpod-rust"],
-  "items_opt": ["betterpod-rust/conf"],
-  "attr": {
-    "title": "betterPod Rust",
-    "porter": ["betterPod"],
-    "desc": "Independent Rust rewrite experiment. Separate data and launcher; audio first, measured UI cadence.",
-    "inst": "Extract into /userdata/roms/ports. It sits beside the existing betterPod app; later versions come through its own Software Update.",
-    "genres": ["other"], "image": {}, "rtr": true, "exp": true,
-    "runtime": null, "reqs": [], "arch": ["aarch64"]
-  }
-}
-JSON
-chmod +x "$PKG/betterPod Rust.sh" "$PKG/betterpod-rust/betterpod-rust"
-OUT="$PWD/dist/betterpod-rust-experimental.zip"
+printf '{"application":"betterpod"}\n' > "$PKG/betterpod/.rust-app.json"
+cp port/betterpod/port.json "$PKG/betterpod/port.json"
+chmod +x "$PKG/betterPod.sh" "$PKG/betterpod/betterpod"
+OUT="$PWD/dist/betterpod-knulli.zip"
 rm -f "$OUT"
-(cd "$PKG" && zip -qr -X "$OUT" 'betterPod Rust.sh' betterpod-rust)
+(cd "$PKG" && zip -qr -X "$OUT" betterPod.sh betterpod)
 python3 - <<'PY'
 import pathlib, zipfile, hashlib
-p=pathlib.Path('dist/betterpod-rust-experimental.zip')
+p=pathlib.Path('dist/betterpod-knulli.zip')
 with zipfile.ZipFile(p) as z:
  assert z.testzip() is None
- assert all(x=='betterPod Rust.sh' or x.startswith('betterpod-rust/') for x in z.namelist())
- assert z.read('betterpod-rust/betterpod-rust')==pathlib.Path('build/rust/betterpod-rust.knulli').read_bytes()
- assert z.read('betterpod-rust/DESIGN.md')==pathlib.Path('DESIGN.md').read_bytes()
+ assert z.read('betterPod.sh') == pathlib.Path('port/betterPod.sh').read_bytes()
+ assert not any(n.startswith(('betterpod/conf/', 'betterpod/rust-conf/')) for n in z.namelist())
+ assert all(x=='betterPod.sh' or x.startswith('betterpod/') for x in z.namelist())
+ assert z.read('betterpod/betterpod')==pathlib.Path('build/rust/betterpod-rust.knulli').read_bytes()
+ assert z.read('betterpod/DESIGN.md')==pathlib.Path('DESIGN.md').read_bytes()
  for name in ('README.md','PARITY.md','VALIDATION.md'):
-  assert '(../DESIGN.md)' not in z.read('betterpod-rust/'+name).decode()
+  assert '(../DESIGN.md)' not in z.read('betterpod/'+name).decode()
 print(p, p.stat().st_size, hashlib.sha256(p.read_bytes()).hexdigest())
 PY

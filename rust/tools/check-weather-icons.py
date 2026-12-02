@@ -3,6 +3,7 @@
 from pathlib import Path
 import importlib.util,json,os,subprocess
 ROOT=Path(__file__).resolve().parents[2];OUT=ROOT/'build/rust/weather-icons';OUT.mkdir(parents=True,exist_ok=True)
+subprocess.run(['sh', str(ROOT/'rust/tools/prepare-go-reference.sh'), str(OUT/'go-reference')], cwd=ROOT, check=True)
 subprocess.run(['docker','run','--rm','--network','none','-v',f'{ROOT}:/repo:ro','-v',f'{OUT}:/out','-v','betterpod-gomod:/go/pkg/mod','-v','betterpod-visual-gocache:/root/.cache/go-build','-e','SDL_AUDIODRIVER=dummy','-e','BETTERPOD_WEATHER_ICONS_OUT=/out','betterpod-rust-build:1','sh','-ec',r'''
  python3 /repo/rust/tools/visual-parity.py fixtures --root /out
  python3 /repo/rust/tools/visual-parity.py prepare-go --source /repo --target /w/go --root /out

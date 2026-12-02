@@ -6,6 +6,7 @@ ROOT=$PWD
 OUT="$ROOT/build/rust/youtube-design-checks"
 mkdir -p "$OUT"
 python3 rust/tools/youtube-design-checks.py fixtures --root "$OUT"
+sh rust/tools/prepare-go-reference.sh "$OUT/go-reference"
 docker run --rm --network none -v "$ROOT:/repo:ro" -v "$OUT:/out" \
  -v betterpod-gomod:/go/pkg/mod -v betterpod-visual-gocache:/root/.cache/go-build \
  -v betterpod-rust-registry:/opt/cargo/registry -v betterpod-rust-git:/opt/cargo/git \

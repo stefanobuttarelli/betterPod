@@ -22,22 +22,22 @@ class ReleaseTests(unittest.TestCase):
     def test_manifest_matches_package(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "src").mkdir()
-            (root / "src/ij_update.go").write_text('const BETTERPOD_VERSION = "1.1"')
+            (root / "rust").mkdir()
+            (root / "rust/Cargo.toml").write_text('version = "1.1"')
             release = root / "release"
             release.mkdir()
             package = release / "betterpod-v1.1-knulli.zip"
             package.write_bytes(b"release content")
-            manifest = {"version": "1.1", "path": "release/" + package.name,
+            manifest = {"version": "1.1", "application": "betterpod", "arch": "aarch64-linux", "path": "release/" + package.name,
                         "size": package.stat().st_size,
                         "sha256": hashlib.sha256(package.read_bytes()).hexdigest()}
             pointer = release / "latest-knulli.json"
             pointer.write_text(json.dumps(manifest))
             self.assertEqual(verify_package(root, "1.1"), package)
-            (root / "src/ij_update.go").write_text('const BETTERPOD_VERSION = "1.1-beta.8"')
+            (root / "rust/Cargo.toml").write_text('version = "1.1-beta.8"')
             with self.assertRaises(ValueError):
                 verify_package(root, "1.1")
-            (root / "src/ij_update.go").write_text('const BETTERPOD_VERSION = "1.1"')
+            (root / "rust/Cargo.toml").write_text('version = "1.1"')
             package.write_bytes(b"changed content")
             with self.assertRaises(ValueError):
                 verify_package(root, "1.1")
@@ -49,15 +49,15 @@ class ReleaseTests(unittest.TestCase):
     def test_beta_channel_and_notes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "src").mkdir()
-            (root / "src/ij_update.go").write_text('const BETTERPOD_VERSION = "1.2-beta.1"')
+            (root / "rust").mkdir()
+            (root / "rust/Cargo.toml").write_text('version = "1.2.0-beta.1"')
             (root / "release").mkdir()
-            package = root / "release/betterpod-v1.2-beta.1-knulli.zip"
+            package = root / "release/betterpod-v1.2.0-beta.1-knulli.zip"
             package.write_bytes(b"beta")
             (root / "release/beta-knulli.json").write_text(json.dumps({
-                "version": "1.2-beta.1", "path": str(package.relative_to(root)),
+                "version": "1.2.0-beta.1", "application": "betterpod", "arch": "aarch64-linux", "path": str(package.relative_to(root)),
                 "size": 4, "sha256": hashlib.sha256(b"beta").hexdigest()}))
-            self.assertEqual(verify_package(root, "1.2-beta.1"), package)
+            self.assertEqual(verify_package(root, "1.2.0-beta.1"), package)
         self.assertIn("`betterpod-v1.1-knulli.zip`", release_notes("Stable", "1.1"))
 
 
@@ -66,9 +66,9 @@ class PublicationTests(unittest.TestCase):
     repo = "example/betterPod"
 
     def release_tree(self, root, version):
-        (root / "src").mkdir()
-        (root / "src/ij_update.go").write_text(
-            f'const BETTERPOD_VERSION = "{version}"')
+        (root / "rust").mkdir()
+        (root / "rust/Cargo.toml").write_text(
+            f'version = "{version}"')
         (root / "CHANGELOG.md").write_text(
             f"# Changelog\n\n## v{version} (2026-11-05)\n\nNew release\n"
             "\n## v1.0\n\nHistorical notes\n")
@@ -78,7 +78,8 @@ class PublicationTests(unittest.TestCase):
         package.write_bytes(content)
         channel = "beta" if "-" in version else "latest"
         (root / f"release/{channel}-knulli.json").write_text(json.dumps({
-            "version": version, "path": str(package.relative_to(root)),
+            "version": version, "application": "betterpod", "arch": "aarch64-linux",
+            "path": str(package.relative_to(root)),
             "size": len(content), "sha256": hashlib.sha256(content).hexdigest()}))
         return package
 
@@ -92,7 +93,7 @@ class PublicationTests(unittest.TestCase):
                 return '[[{"tag_name": "v1.0"}]]'
             if args == ("git", "log", "--format=%H %s"):
                 return f"{'b' * 40} Merge release PR\n{self.target} v{version}: release\n"
-            if args == ("git", "diff", self.target, "HEAD", "--", "src", "port", "go.mod", "go.sum", "release"):
+            if args == ("git", "diff", self.target, "HEAD", "--", "rust", "src", "port", "release", "tools/Dockerfile"):
                 return ""
             if args[:3] == ("gh", "release", "create"):
                 notes.append(Path(args[args.index("--notes-file") + 1]).read_text())
@@ -117,7 +118,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_stable_and_beta_publication(self):
         for version, latest, prerelease in [("1.1", "--latest=true", False),
-                                           ("1.2-beta.1", "--latest=false", True)]:
+                                           ("1.2.0-beta.1", "--latest=false", True)]:
             with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 package = self.release_tree(root, version)

@@ -1,8 +1,10 @@
 {
-  "version": "1.1",
-  "path": "release/betterpod-v1.1-knulli.zip",
-  "url": "https://raw.githubusercontent.com/stefanobuttarelli/betterPod/main/release/betterpod-v1.1-knulli.zip",
-  "sha256": "0805456959380448b606542e81e49222081b6c03aeade75c6f6d0baf5156b038",
-  "size": 16513633,
-  "notes": "- Videos: stream YouTube, resume Recently Watched and download videos for offline playback.\n- Album Info edits M4A (AAC/ALAC) tags and matches corrected metadata by track order.\n- Playback stays audible through Knulli idle time, including Listen and videos.\n- UI targets a regular 30 fps with faster drawing, background artwork and coalesced preference saves, preserving audio quality and buffers.\n- Stable release of the eight 1.1 betas, dedicated to Knulli on Anbernic H700. Existing libraries and settings are kept."
+  "application": "betterpod",
+  "version": "1.2.0",
+  "arch": "aarch64-linux",
+  "path": "release/betterpod-v1.2.0-knulli.zip",
+  "url": "https://raw.githubusercontent.com/stefanobuttarelli/betterPod/main/release/betterpod-v1.2.0-knulli.zip",
+  "sha256": "8ab0eac47b7885f0520dddab833b60b1986af9673959c4dc7b0e9cedd22fc474",
+  "size": 19760177,
+  "notes": "- The Rust player replaces the Go player on Knulli. Install through Software Update or use the official ZIP and open betterPod from Ports.\n- The player uses the existing music folder. It imports the Go library index, compatible preferences and last queue while preserving the original files. The Rust preview\u2019s database is reused when present.\n- The new player targets 60 fps and introduces Wi-Fi Library editing for compatible Mac companion builds, improved Bluetooth media controls and broader audio support."
 }
