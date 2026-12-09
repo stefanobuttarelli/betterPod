@@ -1,12 +1,13 @@
 {
   "version": 4,
-  "name": "betterpod.zip",
+  "name": "betterpod-knulli.zip",
   "items": [
     "betterPod.sh",
     "betterpod"
   ],
   "items_opt": [
     "betterpod/conf",
+    "betterpod/rust-conf",
     "betterpod/music"
   ],
   "attr": {

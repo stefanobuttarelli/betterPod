@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.2.0 (2026-12-02)
+
+- The Rust player replaces the Go player on Knulli. Install through Software Update or use the official ZIP and open **betterPod** from Ports.
+- The player uses the existing music folder. It imports the Go library index, compatible preferences and last queue while preserving the original files. The Rust preview’s database is reused when present.
+- The new player targets 60 fps and introduces Wi-Fi Library editing for compatible Mac companion builds, improved Bluetooth media controls and broader audio support.
+
 ## v1.2-beta.1 (2026-11-07)
 
 ### Added
