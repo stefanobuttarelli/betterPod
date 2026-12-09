@@ -1,8 +1,8 @@
 # betterPod project notes
 
 betterPod is an iPod-style player for Anbernic handhelds running Knulli on the
-Allwinner H700 (AArch64). The console player is in `rust/`. The separate
-betterPod Share companion is in `mac/`.
+Allwinner H700 (AArch64). The console player is in `rust/`. The betterPod
+companion for macOS is in `mac/`.
 
 ## Rules
 
