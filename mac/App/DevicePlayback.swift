@@ -1,9 +1,12 @@
 import AVFoundation
 import Combine
 import Foundation
+import OSLog
 
 @MainActor
 final class DevicePlayback: ObservableObject {
+    private static let log = Logger(subsystem: "xyz.betterpod.share", category: "Playback")
+
     struct Track: Equatable, Sendable {
         let path: String
         let title: String
@@ -137,6 +140,7 @@ final class DevicePlayback: ObservableObject {
                 guard let self, self.generation == epoch, self.pendingSeek == request else { return }
                 self.pendingSeek = nil
                 self.updatePosition()
+                Self.log.info("Seek requested \(target, privacy: .public)s of \(duration, privacy: .public)s, reached \(item.currentTime().seconds, privacy: .public)s, finished \(finished, privacy: .public)")
                 self.observeEnd(of: item, epoch: epoch)
                 if finished && atEnd {
                     self.position = duration

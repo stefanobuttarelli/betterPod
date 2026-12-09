@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// betterPod over Wi-Fi: the connection form, then the player's library in
@@ -213,32 +214,22 @@ private struct PlaybackPosition: View {
     @ObservedObject var playback: DevicePlayback
     let duration: Double
     let generation: Int
-    @State private var scrubbing = false
-    @State private var scrubPosition = 0.0
+    @State private var scrubPosition: Double?
 
-    private var position: Double { min(scrubbing ? scrubPosition : playback.position, duration) }
+    private var position: Double { min(scrubPosition ?? playback.position, duration) }
 
     var body: some View {
         Text(formatTime(position)).frame(minWidth: 42, alignment: .trailing)
             .font(.caption.monospacedDigit()).foregroundStyle(Pod.secondaryText)
-        Slider(value: Binding(get: { position }, set: { value in
+        PlaybackScrubber(value: position, duration: duration, onPreview: { value in
             guard playback.itemGeneration == generation else { return }
-            if scrubbing { scrubPosition = value } else { playback.seek(to: value) }
-        }), in: 0...duration) {
-            Text("Playback position")
-        } onEditingChanged: { editing in
+            scrubPosition = value
+        }, onSeek: { value in
             guard playback.itemGeneration == generation else { return }
-            if editing {
-                scrubPosition = position
-                scrubbing = true
-            } else if scrubbing {
-                scrubbing = false
-                playback.seek(to: scrubPosition)
-            }
-        }
-        .labelsHidden()
-        .controlSize(.small)
-        .frame(minWidth: 90)
+            scrubPosition = nil
+            playback.seek(to: value)
+        })
+        .frame(minWidth: 90, maxWidth: .infinity)
         Text(formatTime(duration)).frame(minWidth: 42, alignment: .leading)
             .font(.caption.monospacedDigit()).foregroundStyle(Pod.secondaryText)
     }
@@ -246,5 +237,58 @@ private struct PlaybackPosition: View {
     private func formatTime(_ seconds: Double) -> String {
         let total = Int(seconds.rounded(.down))
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+private struct PlaybackScrubber: NSViewRepresentable {
+    let value: Double
+    let duration: Double
+    let onPreview: (Double) -> Void
+    let onSeek: (Double) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> TrackingSlider {
+        let slider = TrackingSlider(value: value, minValue: 0, maxValue: duration,
+                                    target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        slider.controlSize = .small
+        slider.isContinuous = true
+        slider.setAccessibilityLabel("Playback position")
+        return slider
+    }
+
+    func updateNSView(_ slider: TrackingSlider, context: Context) {
+        context.coordinator.onPreview = onPreview
+        context.coordinator.onSeek = onSeek
+        // The native control owns its thumb until mouse tracking ends.
+        guard !slider.isTrackingPointer else { return }
+        if slider.maxValue != duration { slider.maxValue = duration }
+        if slider.doubleValue != value { slider.doubleValue = value }
+    }
+
+    final class TrackingSlider: NSSlider {
+        private(set) var isTrackingPointer = false
+
+        override func mouseDown(with event: NSEvent) {
+            guard isEnabled else { return }
+            isTrackingPointer = true
+            super.mouseDown(with: event)
+            isTrackingPointer = false
+            // AppKit runs tracking synchronously and returns with the final value.
+            _ = sendAction(action, to: target)
+        }
+    }
+
+    final class Coordinator: NSObject {
+        var onPreview: ((Double) -> Void)?
+        var onSeek: ((Double) -> Void)?
+
+        @objc func changed(_ slider: TrackingSlider) {
+            if slider.isTrackingPointer {
+                onPreview?(slider.doubleValue)
+            } else {
+                onSeek?(slider.doubleValue)
+            }
+        }
     }
 }
