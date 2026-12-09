@@ -7,6 +7,7 @@ final class DeviceModel: ObservableObject {
     let library = LibraryModel()
     let playback: DevicePlayback
     private let mediaCommands: PlaybackMediaCommands
+    private let catalog = DeviceCatalog()
     @Published var devices: [LanDevice] = []
     @Published var selectedDevice = ""
     @Published var code = ""
@@ -141,46 +142,14 @@ final class DeviceModel: ObservableObject {
     }
 
     private func readAll(_ session: LanSession, epoch: Int) async throws -> (session: LanSession, records: [LibraryRecord]) {
-        var records: [LibraryRecord] = []
-        var seen = Set<String>()
-        var revision: String?
-        var expectedTotal: Int?
-        var capabilities: Set<String>?
-        var offset = 0
-        while true {
-            try Task.checkCancellation()
-            guard generation == epoch else { throw CancellationError() }
-            let page = try await Task.detached(priority: .userInitiated) { try LanEngine.page(session, offset: offset) }.value
-            guard let total = page.total, (0...200_000).contains(total), let rows = page.tracks, rows.count <= 256,
-                  let pageRevision = page.revision, !pageRevision.isEmpty else {
-                throw LibraryError("betterPod returned an unreadable library page.")
-            }
-            if let previous = revision, previous != pageRevision {
-                throw LibraryError("The betterPod library changed while loading. Connect or refresh again.")
-            }
-            if let previous = expectedTotal, previous != total { throw LibraryError("The betterPod library changed while loading. Refresh again.") }
-            let advertised = Set(page.capabilities ?? [])
-            if let previous = capabilities, previous != advertised {
-                throw LibraryError("The betterPod connection changed while loading. Refresh again.")
-            }
-            capabilities = advertised
-            expectedTotal = total
-            revision = pageRevision
-            for row in rows {
-                guard seen.insert(row.id).inserted else { throw LibraryError("betterPod returned the same track twice. Refresh its library and try again.") }
-                records.append(row)
-            }
-            let next = page.nextOffset ?? (offset + rows.count)
-            guard next >= offset, next <= total, next - offset == rows.count else { throw LibraryError("betterPod returned an invalid library page.") }
-            progress = "Reading tracks · \(min(next, total)) of \(total)"
-            if next == total { break }
-            guard next > offset, next <= total else { throw LibraryError("The betterPod library could not be loaded completely.") }
-            offset = next
+        try await catalog.synchronize(session) { [weak self] completed, total in
+            await self?.showCatalogProgress(completed, total: total, epoch: epoch)
         }
-        var loadedSession = session
-        loadedSession.supportsAlbumJoining = capabilities?.contains("album-join-v1") == true
-        loadedSession.supportsAudioStreaming = capabilities?.contains("audio-stream-v1") == true
-        return (loadedSession, records)
+    }
+
+    private func showCatalogProgress(_ completed: Int, total: Int, epoch: Int) {
+        guard generation == epoch, !Task.isCancelled else { return }
+        progress = "Reading tracks · \(completed) of \(total)"
     }
 
     func disconnect(askToDiscard: Bool = true) {

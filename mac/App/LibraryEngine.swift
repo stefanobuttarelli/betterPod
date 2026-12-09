@@ -19,7 +19,7 @@ enum LibraryField: String, CaseIterable, Identifiable {
     var numeric: Bool { [.year, .track, .trackTotal, .disc].contains(self) }
 }
 
-struct LibraryRecord: Decodable, Identifiable {
+struct LibraryRecord: Codable, Identifiable, Sendable {
     let path: String
     let fileName: String
     let format: String
@@ -41,6 +41,7 @@ struct LibraryRecord: Decodable, Identifiable {
     var displayAlbumArtist: String? = nil
     var albumGroup: String? = nil
     var displayAlbumID: String? = nil
+    var catalogVersion: String? = nil
     var id: String { path }
     var hasAlbumGroupingOverride: Bool {
         if let albumGroup, !albumGroup.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }

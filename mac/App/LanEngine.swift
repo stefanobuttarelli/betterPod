@@ -12,6 +12,7 @@ struct LanSession: Sendable {
     let name: String
     var supportsAlbumJoining = false
     var supportsAudioStreaming = false
+    var catalogLibraryID: String? = nil
 }
 
 struct LanDiscovery: Decodable {
@@ -25,13 +26,21 @@ private struct LanConnected: Decodable {
     let error: String?
 }
 
-struct LanPage: Decodable {
+struct LanCatalogEntry: Decodable, Equatable, Sendable {
+    let path: String
+    let version: String
+}
+
+struct LanPage: Decodable, Sendable {
     let tracks: [LibraryRecord]?
     let total: Int?
     let revision: String?
     let error: String?
     let nextOffset: Int?
     var capabilities: [String]? = nil
+    var libraryId: String? = nil
+    var entries: [LanCatalogEntry]? = nil
+    var skipped: [String]? = nil
 }
 
 private struct LanCover: Decodable {
@@ -74,6 +83,8 @@ struct LanSaveOutcome {
 }
 
 enum LanEngine {
+    static let libraryPageSize = 256
+
     private static func response(_ call: () -> UnsafeMutablePointer<CChar>?) throws -> Data {
         guard let pointer = call() else { throw LibraryError("The Wi-Fi connection did not respond.") }
         defer { BPFree(pointer) }
@@ -113,8 +124,17 @@ enum LanEngine {
         }
     }
 
-    static func page(_ session: LanSession, offset: Int) throws -> LanPage {
-        let result = try request(session, object: ["op": "list", "offset": offset, "limit": 256], as: LanPage.self)
+    static func page(_ session: LanSession, offset: Int, catalog: Bool = false, includeRecords: Bool = false) throws -> LanPage {
+        var object: [String: Any] = ["op": "list", "offset": offset, "limit": libraryPageSize]
+        if catalog { object["catalog"] = true }
+        if includeRecords { object["includeRecords"] = true }
+        let result = try request(session, object: object, as: LanPage.self)
+        if let error = result.error { throw LibraryError(error) }
+        return result
+    }
+
+    static func readCatalog(_ session: LanSession, paths: [String]) throws -> LanPage {
+        let result = try request(session, object: ["op": "read", "catalog": true, "paths": paths], as: LanPage.self)
         if let error = result.error { throw LibraryError(error) }
         return result
     }
@@ -122,11 +142,15 @@ enum LanEngine {
     static func read(_ session: LanSession, paths: [String]) throws -> LibraryReadResult {
         var tracks: [LibraryRecord] = []
         var skipped: [String] = []
-        for offset in stride(from: 0, to: paths.count, by: 256) {
-            let batch = Array(paths[offset..<min(paths.count, offset + 256)])
+        for offset in stride(from: 0, to: paths.count, by: libraryPageSize) {
+            let batch = Array(paths[offset..<min(paths.count, offset + libraryPageSize)])
             let result = try request(session, object: ["op": "read", "paths": batch], as: LibraryReadResult.self)
             if let error = result.error { throw LibraryError(error) }
-            tracks += result.tracks ?? []
+            tracks += (result.tracks ?? []).map { record in
+                var record = record
+                record.catalogVersion = nil
+                return record
+            }
             skipped += result.skipped ?? []
         }
         return LibraryReadResult(tracks: tracks, skipped: skipped, error: nil)

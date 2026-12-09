@@ -30,6 +30,8 @@ This requires the experimental Rust player with Wi-Fi Library support. The class
 
 Playback uses the Mac's audio decoders. MP3, AAC in M4A, FLAC, WAV and AIFF were verified. Ogg Opus and Vorbis may be unavailable even when the tracks play on betterPod.
 
+With a player that supports catalog caching, the Mac keeps the last paired library's track list in its local cache. Connecting and refreshing check which tracks changed, fetch metadata for new or changed tracks, and drop missing tracks. Cover previews are cached as you select tracks. Older players load the full track list when connecting.
+
 No connection starts at launch. Pairing and encrypted traffic run directly on the LAN without a relay, account or audio upload. Codes expire after ten minutes; connected sessions end after thirty minutes of inactivity or eight hours. Only one Mac can connect at a time. Five unsuccessful pairing attempts require starting a new connection.
 
 The current decoder's track, including a paused track, cannot be changed remotely. Select another track or stop playback and refresh. A changed file is refused until reloaded. Interrupted saves are never automatically retried: reconnect and reload first, since a batch may already have been written. Partial failures keep their unsaved drafts. Selecting local files while in the betterPod workspace opens them in the separate local Library editor.

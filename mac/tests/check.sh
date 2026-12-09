@@ -23,7 +23,7 @@ swiftc -target "$swift_target" -module-cache-path "$check_dir/swift-module-cache
 swiftc -target "$swift_target" -module-cache-path "$check_dir/swift-module-cache" \
     -import-objc-header "$check_dir/libbpshare.h" \
     mac/App/AlbumLookup.swift mac/App/AlbumLookupDiscogs.swift mac/App/AlbumLookupWikipedia.swift \
-    mac/App/LibraryEngine.swift mac/App/LibraryModel.swift mac/App/LanEngine.swift \
+    mac/App/LibraryEngine.swift mac/App/LibraryModel.swift mac/App/LanEngine.swift mac/App/DeviceArtworkCache.swift \
     mac/tests/LibraryModelTests.swift "$check_dir/libbpshare.a" \
     -framework CoreFoundation -framework Security -lresolv \
     -o "$check_dir/library-model-tests"

@@ -687,7 +687,7 @@ final class LibraryModel: ObservableObject {
         guard !busy, !remoteNeedsReload, let session = remoteSession,
               let first = selectedTracks.first, first.artwork == .keep,
               !remoteArtworkLoaded.contains(first.id), remoteArtworkRequest == nil else { return }
-        let path = first.id, modified = first.original.modified
+        let path = first.id, modified = first.original.modified, version = first.original.catalogVersion
         let token = UUID()
         remoteArtworkRequest = token
         artworkLoading = true
@@ -700,9 +700,11 @@ final class LibraryModel: ObservableObject {
                 }
             }
             do {
-                let data = try await Task.detached(priority: .utility) { try LanEngine.cover(session, path: path) }.value
+                let data = try await DeviceArtworkCache.shared.cover(session, path: path, version: version)
                 guard remoteSession?.id == session.id, remoteArtworkRequest == token else { return }
-                if let index = tracks.firstIndex(where: { $0.id == path && $0.original.modified == modified }) {
+                if let index = tracks.firstIndex(where: {
+                    $0.id == path && $0.original.modified == modified && $0.original.catalogVersion == version
+                }) {
                     tracks[index].original.cover = data
                     tracks[index].artworkIsKnown = true
                     remoteArtworkLoaded.insert(path)
