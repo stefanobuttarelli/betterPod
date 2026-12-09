@@ -1,6 +1,6 @@
 # betterPod Share for Mac
 
-The Mac app has three independent workspaces: **Library** edits local audio files, **betterPod** edits the experimental Rust player's library over local Wi-Fi, and **Share** sends songs and albums with an 8-digit code. Library works without a connected betterPod or a share code.
+The Mac app has three workspaces: **Library** edits local audio files, **betterPod** plays and edits the Rust player's library over local Wi-Fi, and **Share** sends songs and albums with an 8-digit code. Library works without a connected betterPod or a share code.
 
 ## Local library
 
@@ -25,7 +25,10 @@ This requires the experimental Rust player with Wi-Fi Library support. The class
 2. On the Mac, open **betterPod**, choose **Find betterPod**, select the player and enter its code. Both devices must use the same local network. If discovery is blocked, expand **Enter a local address** and enter the IP address and port shown on the player.
 3. Browse the library, filter it by album, and select one or several tracks. The same artist → album → disc → track order, sortable columns, tag editor, cover controls and **Find Album** work here. **Merge into Album…** and the album grouping that Find Album stages work with a current Rust player that advertises album joining support. Older players keep tag and cover editing and show an update notice. Audio files remain on the player; cover previews load when selected.
 4. Use Find Album or the inspector, review the highlighted draft and choose **Save Changes** in the header. Metadata, artwork and album membership are written on betterPod and its library refreshes automatically. Joining works across physical folders without moving audio or changing disc numbers. **Album Grouping** has its own Edited/Saved marker; a join remains pending if betterPod saved tags but could not confirm the grouping. Plain Album or Album artist edits clear a conflicting private grouping, while cover edits clear a conflicting chosen cover.
-5. Choose **Disconnect** in the Mac's header or **Stop Connection** on betterPod. Leaving the player page keeps an active connection available. Closing betterPod, moving its music/database, or starting a file transfer revokes it.
+5. To listen on the Mac, select one track and choose **Play on This Mac**. Use the bar at the bottom of the window to pause, resume, seek or stop. Streaming requires a player that supports audio over Wi-Fi. The Mac reads original audio in parts and writes no copy to your library.
+6. Choose **Disconnect** in the Mac's header or **Stop Connection** on betterPod. Leaving the player page keeps an active connection available. Closing betterPod, moving its music/database, or starting a file transfer revokes it.
+
+Playback uses the Mac's audio decoders. MP3, AAC in M4A, FLAC, WAV and AIFF were verified. Ogg Opus and Vorbis may be unavailable even when the tracks play on betterPod.
 
 No connection starts at launch. Pairing and encrypted traffic run directly on the LAN without a relay, account or audio upload. Codes expire after ten minutes; connected sessions end after thirty minutes of inactivity or eight hours. Only one Mac can connect at a time. Five unsuccessful pairing attempts require starting a new connection.
 

@@ -33,7 +33,10 @@ struct MacWorkspace: View {
             HStack(spacing: 0) {
                 sidebar
                 Pod.sidebarBorder.frame(width: 1)
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    DevicePlaybackBar(playback: device.playback)
+                }
             }
         }
         .ignoresSafeArea()

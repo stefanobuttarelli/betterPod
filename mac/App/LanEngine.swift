@@ -11,6 +11,7 @@ struct LanSession: Sendable {
     let id: Int
     let name: String
     var supportsAlbumJoining = false
+    var supportsAudioStreaming = false
 }
 
 struct LanDiscovery: Decodable {
@@ -36,6 +37,35 @@ struct LanPage: Decodable {
 private struct LanCover: Decodable {
     let cover: Data?
     let error: String?
+}
+
+struct DeviceAudioInfo: Sendable {
+    let size: Int64
+    let modified: Int64
+    let format: String
+}
+
+private struct LanAudioInfo: Decodable {
+    let size: Int64?
+    let modified: Int64?
+    let format: String?
+    let error: String?
+}
+
+private struct LanAudioRange: Decodable {
+    let data: Data?
+    let error: String?
+}
+
+// Keep audio calls ordered across a track change. The console keeps one open
+// track per session, so a cancelled request must not run after the next track opens.
+private actor LanAudioWorker {
+    static let shared = LanAudioWorker()
+
+    func run<T: Sendable>(_ operation: @Sendable () throws -> T) throws -> T {
+        try Task.checkCancellation()
+        return try operation()
+    }
 }
 
 struct LanSaveOutcome {
@@ -106,6 +136,35 @@ enum LanEngine {
         let result = try request(session, object: ["op": "cover", "path": path], as: LanCover.self)
         if let error = result.error { throw LibraryError(error) }
         return result.cover
+    }
+
+    static func audioInfo(_ session: LanSession, path: String) async throws -> DeviceAudioInfo {
+        try await LanAudioWorker.shared.run {
+            let result = try request(session, object: ["op": "audio-info", "path": path], as: LanAudioInfo.self)
+            if let error = result.error { throw LibraryError(error) }
+            guard let size = result.size, size > 0, let modified = result.modified,
+                  let format = result.format, !format.isEmpty else {
+                throw LibraryError("betterPod returned unreadable audio information.")
+            }
+            return DeviceAudioInfo(size: size, modified: modified, format: format)
+        }
+    }
+
+    static func audioRange(_ session: LanSession, path: String, info: DeviceAudioInfo, offset: Int64, length: Int) async throws -> Data {
+        try await LanAudioWorker.shared.run {
+            guard offset >= 0, offset <= info.size, (1...256 * 1024).contains(length) else {
+                throw LibraryError("The requested audio range is invalid.")
+            }
+            let result = try request(session, object: [
+                "op": "audio-range", "path": path, "size": info.size, "modified": info.modified,
+                "offset": offset, "length": length,
+            ], as: LanAudioRange.self)
+            if let error = result.error { throw LibraryError(error) }
+            guard let data = result.data, Int64(data.count) == min(Int64(length), info.size - offset) else {
+                throw LibraryError("betterPod returned an incomplete audio range.")
+            }
+            return data
+        }
     }
 
     // Covers can occupy most of a frame. Split by encoded size and never retry

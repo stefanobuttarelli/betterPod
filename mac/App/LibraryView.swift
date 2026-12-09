@@ -7,10 +7,16 @@ import UniformTypeIdentifiers
 /// in the context menu and the Library menu.
 struct LibraryView: View {
     @ObservedObject var model: LibraryModel
+    let playTrack: ((LibraryDraft) -> Void)?
     @Environment(\.undoManager) private var undoManager
     @State private var targeted = false
     private var rows: [LibraryDraft] { model.visibleTracks }
     private var canEdit: Bool { model.editableCount > 0 && !model.busy && !model.remoteNeedsReload }
+
+    init(model: LibraryModel, playTrack: ((LibraryDraft) -> Void)? = nil) {
+        self.model = model
+        self.playTrack = playTrack
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -109,6 +115,17 @@ struct LibraryView: View {
             .labelsHidden().fixedSize()
             .controlSize(.small)
             Spacer(minLength: 4)
+            if let playTrack {
+                let track = model.selection.count == 1 ? model.selectedTracks.first : nil
+                Button {
+                    if let track { playTrack(track) }
+                } label: {
+                    Label("Play on This Mac", systemImage: "play.fill")
+                }
+                .buttonStyle(PodButtonStyle(compact: true))
+                .disabled(model.busy || track == nil)
+                .help("Select one track to play it from betterPod over Wi-Fi")
+            }
             Button { model.changesOnly.toggle() } label: { Label("Changes", systemImage: "pencil.line") }
                 .buttonStyle(PodButtonStyle(selected: model.changesOnly, compact: true))
                 .help("Show only tracks with edited or saved tags or covers")
@@ -166,6 +183,12 @@ struct LibraryView: View {
             if !model.isRemote { model.removeSelection(undoManager: undoManager) }
         }
         .contextMenu(forSelectionType: String.self) { ids in
+            if let playTrack, ids.count == 1, let id = ids.first,
+               let track = model.tracks.first(where: { $0.id == id }) {
+                Button("Play on This Mac") { playTrack(track) }
+                    .disabled(model.busy)
+                Divider()
+            }
             Button("Find Album…") {
                 model.selection = ids
                 model.beginLookup()

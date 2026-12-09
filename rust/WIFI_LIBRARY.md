@@ -1,12 +1,12 @@
 # Local Wi-Fi Library
 
-Wi-Fi Library lets the Mac companion edit this experimental Rust player's music library. It is independent from Share and does not change the classic Go application. All development and checks remain local; deployment to a console is a separate step.
+Wi-Fi Library lets the Mac companion play and edit the Rust player's music library. It is independent from Share and does not change the classic Go application. All development and checks remain local; deployment to a console is a separate step.
 
 ## Use
 
 Open Music or Settings → Wi-Fi Library → Start Connection on the player. In the Mac app's betterPod workspace, find the player and enter its eight-digit code. Both devices must be on the same LAN. The player also displays an address and port for networks that block discovery.
 
-The Mac lists the player's approved tracks in pages and fetches a selected cover on demand. It shares the local editor's natural sorting, draft, per-track/bulk fields and multi-service metadata lookup. Magic identifies selected tracks and prepares metadata, covers and cross-folder album joins. Its manual tools let users correct a failed match within the same review flow. Save Changes writes the draft on the player. It does not download or upload audio, rename files, delete tracks or modify playlists.
+The Mac lists the player's approved tracks in pages and fetches a selected cover on demand. It can play a selected track over the same encrypted connection, reading the original audio in ranges. The Mac handles decoding, and listening creates no audio files on either device. The device library shares the local editor's natural sorting, draft, per-track/bulk fields and multi-service metadata lookup. Magic identifies selected tracks and prepares metadata, covers and cross-folder album joins. Its manual tools let users correct a failed match within the same review flow. Save Changes writes the draft on the player.
 
 Records contain physical file tags. Optional display album fields explain a private logical grouping on the player. Plain album-field edits clear the relevant grouping overrides; explicit Merge and Magic can join tracks from different folders into one logical album. Joining does not infer new disc positions or replace artwork. Changing artwork clears a chosen-cover override. Other private choices are preserved. Successful writes trigger the ordinary library refresh and artwork invalidation.
 
@@ -29,6 +29,8 @@ The first encrypted request is `{op:"confirm",name:<Mac name>}`. The server conf
 | list | `offset`, `limit` up to 256 | `tracks`, `total`, string `revision`, `capabilities` |
 | read | `paths`, up to 256 approved paths | `tracks`, `skipped`, `capabilities` |
 | cover | approved track `path` | optional base64 `cover` |
+| audio-info | approved track `path` | `size`, `modified`, lowercase extension `format` |
+| audio-range | `path`, expected `size` and `modified`, `offset`, `length` | base64 `data` |
 | save | `tracks`, up to 50 sparse changes | `saved`, `failures`, optional `warnings`, `joined` |
 | disconnect | no fields | `ok` |
 
@@ -38,10 +40,12 @@ A save change contains `path`, sparse `fields`, expected `size` and `modified`, 
 
 Players advertising `album-join-v1` accept `joinAlbum:true` on a save change with explicit `fields.album` and `fields.albumArtist`. After the checked tag write, the player commits a private group derived from the normalized album and album artist. This stable identity joins matching tracks across separate folders and requests without changing their audio, order or covers. `joined` contains only paths whose group commit succeeded. A tag write can succeed while the group commit fails; it then has a warning, is absent from `joined`, and the Mac keeps the join pending. Older players omit the capability; the Mac does not send them the extension.
 
+Players advertising `audio-stream-v1` accept the two audio operations. `audio-info` opens one track per paired connection. `audio-range` uses the latest opened track's path, size in bytes and modification time in signed Unix nanoseconds. Offsets and lengths are byte counts. Lengths must be between 1 and 262,144 inclusive. An offset at the end returns empty `data`, a range crossing the end returns the remaining bytes, and an offset beyond the end is invalid. If the track is changed, replaced or removed, the next range fails. The paired connection releases the file when it opens another track or ends.
+
 ## Local checks
 
 Run `sh mac/tests/check.sh` for the local editor, Go transport tests, lookup fixtures and Swift editor model. Network tests require permission to open localhost sockets; a restricted run reports skips for unavailable socket/codec capabilities.
 
-Run `sh mac/tests/check-wifi.sh` for the real Rust-server/Go-client integration. It builds a fixture server with the existing local Rust/SDL dependencies and uses marked temporary music/data folders. Pairing data is passed through a subprocess pipe. The test exercises real encrypted framing and metadata operations against disposable audio files, with no console connection or release.
+Run `sh mac/tests/check-wifi.sh` for the real Rust-server/Go-client integration. It builds a fixture server with the existing local Rust/SDL dependencies and uses marked temporary music/data folders. Pairing data is passed through a subprocess pipe. The test exercises encrypted framing, audio ranges and metadata operations against disposable audio files.
 
 Focused Rust tests live alongside `wifi_library`, and console menu/lifecycle checks live in `app_wifi_library`. These checks do not establish physical Wi-Fi discovery reliability, Knulli suspend behavior or audible continuity under SD-card I/O. Those remain hardware acceptance checks.

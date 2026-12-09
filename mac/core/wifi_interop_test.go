@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,17 +28,18 @@ type lanInteropTrack struct {
 	DisplayAlbumID     string  `json:"displayAlbumID"`
 }
 
-func TestLanRustInterop(t *testing.T) {
+func lanInteropFixture(t *testing.T) string {
+	t.Helper()
 	fixture := os.Getenv("BETTERPOD_LAN_FIXTURE")
 	if fixture == "" {
 		t.Skip("set BETTERPOD_LAN_FIXTURE to the compiled wifi_library_fixture example")
 	}
-	converter, err := exec.LookPath("afconvert")
-	if err != nil {
-		t.Fatal("The Rust/Mac interop check requires macOS afconvert")
-	}
-	directory := t.TempDir()
-	directory, err = filepath.EvalSymlinks(directory)
+	return fixture
+}
+
+func lanInteropFolders(t *testing.T) (string, string, string) {
+	t.Helper()
+	directory, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +52,179 @@ func TestLanRustInterop(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return directory, music, data
+}
+
+func startLanInteropFixture(t *testing.T, fixture, music, data string, total int) LanConnectRequest {
+	t.Helper()
+	command := exec.Command(fixture, music, data)
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	command.Stderr = os.Stderr
+	if err := command.Start(); err != nil {
+		t.Fatal("Could not start the Rust LAN fixture: ", err)
+	}
+	finished := make(chan error, 1)
+	go func() { finished <- command.Wait() }()
+	t.Cleanup(func() {
+		_, _ = io.WriteString(stdin, "stop\n")
+		_ = stdin.Close()
+		select {
+		case <-finished:
+		case <-time.After(5 * time.Second):
+			_ = command.Process.Kill()
+			<-finished
+		}
+	})
+	ready := make(chan []byte, 1)
+	go func() {
+		scanner := bufio.NewScanner(stdout)
+		if scanner.Scan() {
+			ready <- append([]byte(nil), scanner.Bytes()...)
+		} else {
+			ready <- nil
+		}
+	}()
+	var details struct {
+		Version int    `json:"v"`
+		Host    string `json:"host"`
+		Port    int    `json:"port"`
+		ID      string `json:"id"`
+		Code    string `json:"code"`
+		Total   int    `json:"total"`
+	}
+	select {
+	case line := <-ready:
+		if len(line) == 0 || json.Unmarshal(line, &details) != nil || details.Version != 1 || details.Total != total {
+			t.Fatal("The Rust fixture did not announce a valid session")
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("The Rust fixture did not become ready")
+	}
+	return LanConnectRequest{Host: details.Host, Port: details.Port, Code: details.Code, Name: "Fixture Mac", DeviceID: details.ID}
+}
+
+func lanInteropExchange(t *testing.T, connectionID int, value any) ([]byte, string) {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := lanRequest(connectionID, encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failure struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(response, &failure); err != nil {
+		t.Fatalf("Cannot decode the Rust operation result: %v", err)
+	}
+	return response, failure.Error
+}
+
+func lanInteropCall(t *testing.T, connectionID int) func(any, any) {
+	return func(value any, result any) {
+		t.Helper()
+		response, failure := lanInteropExchange(t, connectionID, value)
+		if failure != "" {
+			t.Fatalf("Rust operation failed: %s", failure)
+		}
+		if err := json.Unmarshal(response, result); err != nil {
+			t.Fatalf("Cannot decode the Rust operation result: %v", err)
+		}
+	}
+}
+
+func TestLanRustAudioStream(t *testing.T) {
+	fixture := lanInteropFixture(t)
+	directory, music, data := lanInteropFolders(t)
+	track := filepath.Join(music, "Streaming fixture.wav")
+	lanInteropWave(t, track, 44100*10)
+	original, err := os.ReadFile(track)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(directory, "outside.wav")
+	if err := os.WriteFile(outside, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	request := startLanInteropFixture(t, fixture, music, data, 1)
+	connection := lanConnectRegistered(request)
+	if connection.Error != "" || connection.ID == 0 {
+		t.Fatalf("Rust/Go authenticated pairing failed: %s", connection.Error)
+	}
+	defer lanDisconnect(connection.ID)
+	if connection.Name != "Library interop fixture" {
+		t.Fatal("Expected the disposable interop fixture")
+	}
+	call := lanInteropCall(t, connection.ID)
+	var page struct {
+		Tracks       []lanInteropTrack `json:"tracks"`
+		Capabilities []string          `json:"capabilities"`
+	}
+	call(map[string]any{"op": "list"}, &page)
+	if len(page.Tracks) != 1 || page.Tracks[0].Path != track || !slices.Contains(page.Capabilities, "audio-stream-v1") {
+		t.Fatal("The Rust fixture did not expose a stream-capable track")
+	}
+	if _, failure := lanInteropExchange(t, connection.ID, map[string]any{"op": "audio-info", "path": outside}); failure == "" {
+		t.Fatal("The Rust server opened an out-of-library file for streaming")
+	}
+	var info struct {
+		Size     int64  `json:"size"`
+		Modified int64  `json:"modified"`
+		Format   string `json:"format"`
+	}
+	call(map[string]any{"op": "audio-info", "path": track}, &info)
+	if info.Size != int64(len(original)) || info.Modified != page.Tracks[0].Modified || info.Format != "wav" {
+		t.Fatalf("Incorrect audio stream metadata: %+v", info)
+	}
+	readRange := func(offset, length int64) map[string]any {
+		return map[string]any{"op": "audio-range", "path": track, "size": info.Size,
+			"modified": info.Modified, "offset": offset, "length": length}
+	}
+	const maxLength = 256 * 1024
+	for _, span := range []struct{ offset, length int64 }{
+		{0, 2}, {0, maxLength}, {info.Size / 2, maxLength}, {info.Size - 1, 64}, {info.Size, 64},
+	} {
+		var reply struct {
+			Data []byte `json:"data"`
+		}
+		call(readRange(span.offset, span.length), &reply)
+		if reply.Data == nil || !bytes.Equal(reply.Data, original[span.offset:min(span.offset+span.length, info.Size)]) {
+			t.Fatalf("Unexpected streamed bytes at offset %d", span.offset)
+		}
+	}
+	if _, failure := lanInteropExchange(t, connection.ID, readRange(0, maxLength+1)); failure == "" {
+		t.Fatal("The Rust server accepted an oversized audio range")
+	}
+	if _, failure := lanInteropExchange(t, connection.ID, readRange(info.Size+1, 1)); failure == "" {
+		t.Fatal("The Rust server accepted an audio range beyond EOF")
+	}
+	modified := time.Unix(0, info.Modified).Add(time.Second)
+	if err := os.Chtimes(track, modified, modified); err != nil {
+		t.Fatal(err)
+	}
+	if _, failure := lanInteropExchange(t, connection.ID, readRange(0, 64)); failure == "" {
+		t.Fatal("The Rust server streamed an outdated revision of the edited file")
+	}
+}
+
+func TestLanRustInterop(t *testing.T) {
+	fixture := lanInteropFixture(t)
+	converter, err := exec.LookPath("afconvert")
+	if err != nil {
+		t.Fatal("The Rust/Mac interop check requires macOS afconvert")
+	}
+	directory, music, data := lanInteropFolders(t)
 	source := filepath.Join(directory, "source.wav")
-	lanInteropWave(t, source)
+	lanInteropWave(t, source, 22050)
 	run := func(args ...string) {
 		t.Helper()
 		if output, err := exec.Command(converter, args...).CombinedOutput(); err != nil {
@@ -99,68 +272,17 @@ func TestLanRustInterop(t *testing.T) {
 	if err := os.WriteFile(outside, outData, 0600); err != nil {
 		t.Fatal(err)
 	}
-	command := exec.Command(fixture, music, data)
-	stdin, err := command.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	stdout, err := command.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var diagnostics bytes.Buffer
-	command.Stderr = &diagnostics
-	if err := command.Start(); err != nil {
-		t.Fatal("Could not start the Rust LAN fixture: ", err)
-	}
-	finished := make(chan error, 1)
-	go func() { finished <- command.Wait() }()
-	t.Cleanup(func() {
-		_, _ = io.WriteString(stdin, "stop\n")
-		_ = stdin.Close()
-		select {
-		case <-finished:
-		case <-time.After(5 * time.Second):
-			_ = command.Process.Kill()
-			<-finished
-		}
-	})
-	ready := make(chan []byte, 1)
-	go func() {
-		scanner := bufio.NewScanner(stdout)
-		if scanner.Scan() {
-			ready <- append([]byte(nil), scanner.Bytes()...)
-		} else {
-			ready <- nil
-		}
-	}()
-	var details struct {
-		Version int    `json:"v"`
-		Host    string `json:"host"`
-		Port    int    `json:"port"`
-		ID      string `json:"id"`
-		Code    string `json:"code"`
-		Total   int    `json:"total"`
-	}
-	select {
-	case line := <-ready:
-		if len(line) == 0 || json.Unmarshal(line, &details) != nil || details.Version != 1 || details.Total != 2 {
-			t.Fatal("The Rust fixture did not announce a valid two-track session")
-		}
-	case <-time.After(15 * time.Second):
-		t.Fatal("The Rust fixture did not become ready")
-	}
+	request := startLanInteropFixture(t, fixture, music, data, 2)
 	discovery := lanDiscover()
 	found := false
 	for _, device := range discovery.Devices {
-		if device.ID == details.ID && device.Host == details.Host && device.Port == details.Port {
+		if device.ID == request.DeviceID && device.Host == request.Host && device.Port == request.Port {
 			found = true
 		}
 	}
 	if discovery.Error != "" || !found {
 		t.Fatal("The actual Rust server was not found through local UDP discovery")
 	}
-	request := LanConnectRequest{Host: details.Host, Port: details.Port, Code: details.Code, Name: "Fixture Mac", DeviceID: details.ID}
 	wrong := request
 	if request.Code == "00000000" {
 		wrong.Code = "11111111"
@@ -178,26 +300,7 @@ func TestLanRustInterop(t *testing.T) {
 	if connection.Name != "Library interop fixture" {
 		t.Fatal("Refusing to edit a server that is not the disposable interop fixture")
 	}
-	call := func(value any, result any) {
-		t.Helper()
-		encoded, err := json.Marshal(value)
-		if err != nil {
-			t.Fatal(err)
-		}
-		response, err := lanRequest(connection.ID, encoded)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var failure struct {
-			Error string `json:"error"`
-		}
-		if json.Unmarshal(response, &failure) != nil || failure.Error != "" {
-			t.Fatalf("Rust operation failed: %s", failure.Error)
-		}
-		if err := json.Unmarshal(response, result); err != nil {
-			t.Fatalf("Cannot decode the Rust operation result: %v", err)
-		}
-	}
+	call := lanInteropCall(t, connection.ID)
 	var page struct {
 		Tracks       []lanInteropTrack `json:"tracks"`
 		Total        int               `json:"total"`
@@ -208,13 +311,7 @@ func TestLanRustInterop(t *testing.T) {
 	if page.Total != 2 || len(page.Tracks) != 2 || page.Revision == "" || !page.Tracks[0].Writable {
 		t.Fatal("The Rust server did not expose the editable fixture library")
 	}
-	hasJoin := false
-	for _, capability := range page.Capabilities {
-		if capability == "album-join-v1" {
-			hasJoin = true
-		}
-	}
-	if !hasJoin {
+	if !slices.Contains(page.Capabilities, "album-join-v1") {
 		t.Fatal("The Rust fixture did not advertise confirmed remote album joining")
 	}
 	if page.Tracks[0].AlbumGroup == "" || page.Tracks[1].AlbumGroup == "" || page.Tracks[0].DisplayAlbumID == page.Tracks[1].DisplayAlbumID ||
@@ -455,10 +552,9 @@ func lanInteropMedia(t *testing.T, path string) []byte {
 	return media
 }
 
-func lanInteropWave(t *testing.T, path string) {
+func lanInteropWave(t *testing.T, path string, samples int) {
 	t.Helper()
 	var wave bytes.Buffer
-	samples := 22050
 	wave.WriteString("RIFF")
 	_ = binary.Write(&wave, binary.LittleEndian, uint32(36+samples*2))
 	wave.WriteString("WAVEfmt ")

@@ -473,15 +473,19 @@ func lanRequest(id int, data []byte) ([]byte, error) {
 	}
 	session.mu.Lock()
 	defer session.mu.Unlock()
+	retryHint := ""
+	if operation.Op == "save" {
+		retryHint = ". Reload the library before retrying a save"
+	}
 	_ = session.conn.SetDeadline(time.Now().Add(lanRequestTime))
 	if err := session.sendJSON(data); err != nil {
 		lanDisconnect(id)
-		return nil, fmt.Errorf("The Wi-Fi request stopped. Reload the library before retrying a save: %w", err)
+		return nil, fmt.Errorf("The Wi-Fi request stopped%s: %w", retryHint, err)
 	}
 	reply, err := session.receiveJSON()
 	if err != nil {
 		lanDisconnect(id)
-		return nil, fmt.Errorf("The Wi-Fi reply stopped. Reload the library before retrying a save: %w", err)
+		return nil, fmt.Errorf("The Wi-Fi reply stopped%s: %w", retryHint, err)
 	}
 	_ = session.conn.SetDeadline(time.Time{})
 	return reply, nil

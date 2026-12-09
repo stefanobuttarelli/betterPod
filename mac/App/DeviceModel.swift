@@ -5,6 +5,7 @@ import Foundation
 @MainActor
 final class DeviceModel: ObservableObject {
     let library = LibraryModel()
+    let playback = DevicePlayback()
     @Published var devices: [LanDevice] = []
     @Published var selectedDevice = ""
     @Published var code = ""
@@ -21,6 +22,7 @@ final class DeviceModel: ObservableObject {
     private var task: Task<Void, Never>?
 
     var busy: Bool { connecting || library.busy }
+    var supportsAudioStreaming: Bool { session?.supportsAudioStreaming == true }
     var updatesBlocked: Bool { connected || busy || library.hasChanges }
     var validCode: Bool { code.filter(\.isNumber).count == 8 }
 
@@ -115,12 +117,22 @@ final class DeviceModel: ObservableObject {
         }
     }
 
+    func play(_ track: LibraryDraft) {
+        guard connected, !busy, let session, session.supportsAudioStreaming else { return }
+        let path = track.original.path
+        playback.play(path: path, title: track.sortTitle, info: {
+            try await LanEngine.audioInfo(session, path: path)
+        }, fetch: { path, info, offset, length in
+            try await LanEngine.audioRange(session, path: path, info: info, offset: offset, length: length)
+        })
+    }
+
     private func readAll(_ session: LanSession, epoch: Int) async throws -> (session: LanSession, records: [LibraryRecord]) {
         var records: [LibraryRecord] = []
         var seen = Set<String>()
         var revision: String?
         var expectedTotal: Int?
-        var albumJoining: Bool?
+        var capabilities: Set<String>?
         var offset = 0
         while true {
             try Task.checkCancellation()
@@ -134,11 +146,11 @@ final class DeviceModel: ObservableObject {
                 throw LibraryError("The betterPod library changed while loading. Connect or refresh again.")
             }
             if let previous = expectedTotal, previous != total { throw LibraryError("The betterPod library changed while loading. Refresh again.") }
-            let supportsJoining = page.capabilities?.contains("album-join-v1") == true
-            if let previous = albumJoining, previous != supportsJoining {
+            let advertised = Set(page.capabilities ?? [])
+            if let previous = capabilities, previous != advertised {
                 throw LibraryError("The betterPod connection changed while loading. Refresh again.")
             }
-            albumJoining = supportsJoining
+            capabilities = advertised
             expectedTotal = total
             revision = pageRevision
             for row in rows {
@@ -153,7 +165,8 @@ final class DeviceModel: ObservableObject {
             offset = next
         }
         var loadedSession = session
-        loadedSession.supportsAlbumJoining = albumJoining == true
+        loadedSession.supportsAlbumJoining = capabilities?.contains("album-join-v1") == true
+        loadedSession.supportsAudioStreaming = capabilities?.contains("audio-stream-v1") == true
         return (loadedSession, records)
     }
 
@@ -163,6 +176,7 @@ final class DeviceModel: ObservableObject {
         generation += 1
         task?.cancel()
         task = nil
+        playback.stop()
         if let session { LanEngine.disconnect(session) }
         session = nil
         connected = false
@@ -176,6 +190,7 @@ final class DeviceModel: ObservableObject {
     func shutdown() {
         generation += 1
         task?.cancel()
+        playback.stop()
         if let session { LanEngine.disconnect(session) }
         session = nil
     }
