@@ -4,7 +4,7 @@ import AppKit
 import SwiftUI
 
 @main
-struct BetterPodShareApp: App {
+struct BetterPodApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model = Model()
     @StateObject private var library = LibraryModel()
@@ -13,7 +13,7 @@ struct BetterPodShareApp: App {
     @State private var section = MacSection.library
 
     var body: some Scene {
-        Window("betterPod Share", id: "main") {
+        Window("betterPod", id: "main") {
             MacWorkspace(model: model, library: library, updater: updater, device: device, section: $section)
                 .onAppear {
                     delegate.model = model

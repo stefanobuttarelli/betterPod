@@ -129,6 +129,7 @@ final class Updater: ObservableObject {
             let releases = try JSONDecoder().decode([Release].self, from: data)
             if let r = releases.first(where: { $0.tag_name.hasPrefix("mac-v") && !$0.draft && (includingBetas || !$0.prerelease) }) {
                 let v = String(r.tag_name.dropFirst("mac-v".count))
+                // Installed versions use this asset name to find the Mac update.
                 guard let a = r.assets.first(where: { $0.name == "betterPod-Share-mac-v\(v).zip" }),
                       let d = a.digest, d.hasPrefix("sha256:") else { return nil }
                 return Found(version: v, url: a.browser_download_url, size: a.size,
@@ -177,11 +178,11 @@ final class Updater: ObservableObject {
         let app = Bundle.main.bundleURL
         let folder = app.deletingLastPathComponent()
         if app.path.contains("/AppTranslocation/") {
-            throw UpdateError("macOS runs betterPod Share from a copy of its own. Move it to Applications, open it from there, then update.")
+            throw UpdateError("macOS runs betterPod from a copy of its own. Move it to Applications, open it from there, then update.")
         }
         let fm = FileManager.default
         guard fm.isWritableFile(atPath: folder.path), fm.isWritableFile(atPath: app.path) else {
-            throw UpdateError("betterPod Share can't replace itself in “\(fm.displayName(atPath: folder.path))”: download the new version instead.")
+            throw UpdateError("betterPod can't replace itself in “\(fm.displayName(atPath: folder.path))”. Download the new version to update.")
         }
         return app
     }
@@ -207,7 +208,7 @@ final class Updater: ObservableObject {
               let info = NSDictionary(contentsOf: new.appendingPathComponent("Contents/Info.plist")),
               info["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
               info["CFBundleShortVersionString"] as? String == f.version else {
-            throw UpdateError("The download isn't betterPod Share \(f.version): nothing was changed.")
+            throw UpdateError("The download could not be verified as betterPod \(f.version).")
         }
         // its signature holds (every file as it was signed)
         try run("/usr/bin/codesign", ["--verify", "--deep", new.path])

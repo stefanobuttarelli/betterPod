@@ -53,7 +53,7 @@ def release_notes(body, version):
             "`/userdata/roms/ports/`, or use Settings → Software Update. "
             "See the repository installation guide for the first upgrade from Go or the "
             "earlier Rust preview.\n\n"
-            "**On a Mac?** [betterPod Share for Mac](https://betterpod.xyz/mac/) "
+            "**On a Mac?** [betterPod for Mac](https://betterpod.xyz/mac/) "
             "sends songs and albums to betterPod with an 8-digit code.\n")
 
 

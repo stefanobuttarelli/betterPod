@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/stefanobuttarelli/betterPod/releases/latest"><img src="https://img.shields.io/badge/Download-for%20Knulli-2f7fd0?style=for-the-badge" alt="Download for Knulli" height="36"></a>
   &nbsp;
-  <a href="https://betterpod.xyz/mac/"><img src="https://img.shields.io/badge/Download-Share%20for%20Mac-1d1f23?style=for-the-badge" alt="Download betterPod Share for Mac" height="36"></a>
+  <a href="https://betterpod.xyz/mac/"><img src="https://img.shields.io/badge/Download-macOS-1d1f23?style=for-the-badge" alt="Download betterPod for Mac" height="36"></a>
 </p>
 
 <p align="center">
@@ -51,7 +51,7 @@
 - **YouTube (optional):** turn it on in Settings → YouTube and search in Music → Search → YouTube (or watch: Videos, below). The search bar's gear chooses Videos or Playlists & Albums. On a video's or playlist's page, **Listen** plays it right there (A plays and pauses), without keeping it. A video with chapters becomes an album with a track per chapter, a playlist an album with a track per video. Tracks are tagged M4A with a square cover made from the video's picture. The tools (yt-dlp and Deno, or QuickJS) are downloaded from their official GitHub releases when you turn it on, checked (SHA-256 where published, CPU, a test run) and not shipped. YouTube's terms don't allow downloading: use it for your own or freely licensed videos.
 - **Videos (optional, on the Anbernic):** with YouTube turned on, Videos in the main menu searches YouTube and streams the video in an iPod-style player over the whole screen (360p for a wide video); the title and the time show over the picture for a moment after a key. Pause, 10 s back or on, the volume, the next video of the list. **Recently Watched** goes on where you left off; a video's page in Music → Search → YouTube has **Watch Video** under Listen, and a playlist's **Watch the Videos**. **Download → As Video** (Y) keeps one to watch offline, in **Videos → Downloaded**. Knulli's own ffmpeg decodes the picture; the streams come through betterPod in 10 MB pieces, as yt-dlp fetches them.
 - **Share:** send an album or a song to a friend's betterPod with an 8-digit code (an album's or a song's options → Share; on the other one Music → Receive). It works over the internet or the same Wi-Fi, encrypted from one console to the other, through [magic-wormhole](https://magic-wormhole.readthedocs.io)'s public servers; the songs land in `downloads/Shared/` in the active database. The cover stands on a pedestal while a laser sends it, and is built line by line on the other. The first time, betterPod asks for its name (the one friends see; Settings → Sharing changes it).
-- **betterPod Share for Mac:** a small Mac app that sends songs and albums to a betterPod the same way: drop them on its window, give your friend the 8-digit code. Songs of several albums go with one code and arrive as their albums. [Download it](https://betterpod.xyz/mac/) (see [betterPod Share for Mac](#betterpod-share-for-mac)).
+- **betterPod on macOS:** edit a music library, connect to a player over Wi-Fi, or use Share to send songs and albums with an eight-digit code. [Download it](https://betterpod.xyz/mac/) (see [betterPod on macOS](#betterpod-on-macos)).
 - **Apps:** Brick and Solitaire, the classic iPod games (Solitaire saves your game); **2048** (after Gabriele Cirulli's game, MIT; your game is kept); **Five Letters**, guess a five-letter word in six tries with an on-screen keyboard (words from SCOWL and ENABLE); **Guess the Song**, a quiz on your own music (a clip plays, pick its title among four, ten rounds); **Puzzles**, twelve from [Simon Tatham's Portable Puzzle Collection](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/) (MIT): Mines, Sudoku, Net, Flood, Same Game, Fifteen, Light Up, Unruly, Towers, Keen, Pattern and Tents, played with the arrows and kept when you leave; and **Weather**: search for a place and see 10 days of forecast, with glossy animated icons in the spirit of the mid-2000s (data by [Open-Meteo](https://open-meteo.com), free, no account).
 - **Audio quality:**
   - every track plays at its own sample rate (44.1, 48, 96, 192 kHz…), with 32-bit float mixing;
@@ -135,11 +135,11 @@ betterPod was called KnulliPod. An installation of KnulliPod gets betterPod thro
 
 Installing by hand over KnulliPod instead: copy `betterPod.sh` and `betterpod` as above, move `knullipod/conf` to `betterpod/conf` (your library and settings), then delete `KnulliPod.sh` and the `knullipod` folder.
 
-### betterPod Share for Mac
+### betterPod on macOS
 
-Send songs and albums from a Mac to a betterPod, as one betterPod shares with another: drop them on the window, and type the 8-digit code on the betterPod (Music → Receive).
+The Mac app edits local music and can browse, play and edit the library of a compatible betterPod over Wi-Fi. In **Share**, drop songs or albums onto the window, then enter the eight-digit code on the receiving betterPod under **Music → Receive**. See the [Mac app guide](mac/README.md) for Wi-Fi pairing and playback.
 
-**[Download betterPod Share for Mac](https://betterpod.xyz/mac/)**: macOS 13 or later, Apple silicon or Intel. It isn't signed by Apple yet, so the first time macOS stops it: open it, then System Settings → Privacy & Security → Open Anyway (on macOS 13 and 14: right-click it → Open). Keep it in Applications: it updates itself.
+**[Download betterPod for Mac](https://betterpod.xyz/mac/)**: macOS 13 or later, Apple silicon or Intel. It isn't signed by Apple yet, so the first time macOS stops it: open it, then System Settings → Privacy & Security → Open Anyway (on macOS 13 and 14: right-click it → Open). Keep it in Applications: it updates itself.
 
 ## Controls
 
@@ -263,7 +263,7 @@ Docker provides the Rust compiler, the AArch64 SDL2 sysroot and the glibc 2.28 l
 | `rust/src/` | Knulli player, UI, audio, library, data and updates |
 | `src/puzzles/`, `src/words/` | Upstream puzzle engines and word lists used by Rust |
 | `port/` | Knulli launcher, assets, fonts and native libraries |
-| `mac/` | betterPod Share for Mac |
+| `mac/` | betterPod for macOS |
 | `tools/` | Release tooling and historical recovery utilities |
 
 ## How this repository came to be

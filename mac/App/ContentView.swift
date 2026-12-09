@@ -535,10 +535,10 @@ struct UpdateStrip: View {
                 ProgressView().controlSize(.small)
                 Text("Checking for updates…").foregroundStyle(.primary)
             case .upToDate:
-                Text("betterPod Share \(Updater.current) is the newest version.").foregroundStyle(.primary)
+                Text("betterPod \(Updater.current) is the newest version.").foregroundStyle(.primary)
             case .available(let v):
-                Text(sharing ? "betterPod Share \(v) is out: finish sharing or save library changes to update."
-                     : "betterPod Share \(v) is out.").foregroundStyle(.primary)
+                Text(sharing ? "betterPod \(v) is available. Finish sharing or save library changes to update."
+                     : "betterPod \(v) is available.").foregroundStyle(.primary)
                 Button("Update") { updater.install() }
                     .disabled(sharing)
             case .updating(let v):
