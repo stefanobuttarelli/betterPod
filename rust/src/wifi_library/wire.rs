@@ -90,9 +90,6 @@ pub(super) fn accept(
     name: &str,
     shared: &Shared,
 ) -> Result<(Channel, String), String> {
-    // Darwin can inherit nonblocking mode from the listener. The channel
-    // expects timed I/O and must be able to finish writing larger frames.
-    stream.set_nonblocking(false).map_err(|e| e.to_string())?;
     stream
         .set_read_timeout(Some(Duration::from_millis(100)))
         .map_err(|e| e.to_string())?;

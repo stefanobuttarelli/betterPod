@@ -16,13 +16,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-mod audio;
 mod files;
 mod wire;
 
 pub const DISCOVERY_PORT: u16 = 45841;
 pub const DISCOVERY_QUERY: &[u8] = b"betterpod-library-discover-v1";
-const CAPABILITIES: [&str; 2] = ["album-join-v1", "audio-stream-v1"];
 const PAIRING_LIFETIME: Duration = Duration::from_secs(10 * 60);
 const SESSION_LIFETIME: Duration = Duration::from_secs(8 * 60 * 60);
 const IDLE_LIFETIME: Duration = Duration::from_secs(30 * 60);
@@ -322,7 +320,6 @@ fn serve(
     let started = Instant::now();
     let mut changed_artwork = HashSet::new();
     let mut changed_tags = HashSet::new();
-    let mut audio = audio::Stream::default();
     loop {
         if shared.cancelled.load(Ordering::Acquire) {
             return Ok(());
@@ -335,23 +332,18 @@ fn serve(
             Err(error) if error == "Connection closed" => return Ok(()),
             Err(error) => return Err(error),
         };
-        let operation = request.get("op").and_then(Value::as_str);
-        let result = match operation {
-            Some("audio-info") => audio.open(roots, shared, &request),
-            Some("audio-range") => audio.read(shared, &request),
-            _ => handle(
-                config,
-                roots,
-                shared,
-                tx,
-                &request,
-                &mut changed_tags,
-                &mut changed_artwork,
-            ),
-        };
+        let result = handle(
+            config,
+            roots,
+            shared,
+            tx,
+            &request,
+            &mut changed_tags,
+            &mut changed_artwork,
+        );
         let response = result.unwrap_or_else(|error| json!({"error":error}));
         channel.send(&response, shared)?;
-        if operation == Some("disconnect") {
+        if request.get("op").and_then(Value::as_str) == Some("disconnect") {
             return Ok(());
         }
     }
@@ -410,7 +402,7 @@ fn handle(
                 })
                 .collect::<Vec<_>>();
             Ok(
-                json!({"tracks":tracks,"total":library.tracks.len(),"revision":revision,"capabilities":CAPABILITIES}),
+                json!({"tracks":tracks,"total":library.tracks.len(),"revision":revision,"capabilities":["album-join-v1"]}),
             )
         }
         "read" => {
@@ -442,7 +434,7 @@ fn handle(
                 }
             }
             Ok(
-                json!({"tracks":tracks,"skipped":skipped,"revision":revision,"capabilities":CAPABILITIES}),
+                json!({"tracks":tracks,"skipped":skipped,"revision":revision,"capabilities":["album-join-v1"]}),
             )
         }
         "cover" => {

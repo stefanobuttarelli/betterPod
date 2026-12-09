@@ -1,6 +1,5 @@
 use super::*;
 use crate::{library::Track, metadata};
-use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{fs, io::Write, net::TcpStream, path::Path, sync::atomic::AtomicU64};
 
 static NEXT_TEST: AtomicU64 = AtomicU64::new(0);
@@ -157,131 +156,6 @@ fn explicit_start_authenticates_before_reads_and_supports_reconnect() {
     .unwrap();
     drop(client);
     controller.shutdown();
-}
-
-#[test]
-fn paired_audio_reads_use_bounded_ranges_without_changing_the_track() {
-    let fixture = Fixture::new();
-    let path = &fixture.path;
-    let mut file = fs::OpenOptions::new().append(true).open(path).unwrap();
-    file.write_all(&vec![0x5a; 256 * 1024]).unwrap();
-    drop(file);
-    let mut controller = fixture.controller();
-    let (code, port, _) = ready(&controller);
-    let client_state = shared(fixture.library.clone());
-    let mut client = wire::connect(
-        TcpStream::connect(("127.0.0.1", port)).unwrap(),
-        &code,
-        &client_state,
-    )
-    .unwrap();
-    let mut request = |command: Value| {
-        client.send(&command, &client_state).unwrap();
-        client
-            .receive(&client_state, Duration::from_secs(2))
-            .unwrap()
-    };
-    let original = fs::read(path).unwrap();
-    let info = request(json!({"op":"audio-info","path":path}));
-    assert_eq!(info["size"], original.len());
-    assert_eq!(info["format"], "flac");
-    assert!(info["modified"].is_i64());
-
-    let range = |offset, length| json!({"op":"audio-range","path":path,"size":info["size"],"modified":info["modified"],"offset":offset,"length":length});
-    let received = request(range(5, 7));
-    assert_eq!(
-        STANDARD.decode(received["data"].as_str().unwrap()).unwrap(),
-        original[5..12],
-    );
-    let maximum = request(range(0, 256 * 1024));
-    assert_eq!(
-        STANDARD.decode(maximum["data"].as_str().unwrap()).unwrap(),
-        original[..256 * 1024],
-    );
-    let remainder = request(range(original.len() - 3, 256 * 1024));
-    assert_eq!(
-        STANDARD
-            .decode(remainder["data"].as_str().unwrap())
-            .unwrap(),
-        original[original.len() - 3..],
-    );
-    assert_eq!(request(range(original.len(), 1))["data"], "");
-    assert!(request(range(original.len() + 1, 1))["error"].is_string());
-    assert!(request(range(0, 0))["error"].is_string());
-    assert!(request(range(0, 256 * 1024 + 1))["error"].is_string());
-    for response in [
-        request(json!({"op":"list"})),
-        request(json!({"op":"read","paths":[path]})),
-    ] {
-        assert!(response["capabilities"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("audio-stream-v1")));
-    }
-    assert_eq!(fs::read(path).unwrap(), original);
-
-    let replacement = path.with_extension("replacement");
-    fs::write(&replacement, vec![0; original.len()]).unwrap();
-    fs::File::open(&replacement)
-        .unwrap()
-        .set_modified(fs::metadata(path).unwrap().modified().unwrap())
-        .unwrap();
-    fs::rename(replacement, path).unwrap();
-    assert!(request(range(0, 1))["error"]
-        .as_str()
-        .unwrap()
-        .contains("changed"));
-    drop(client);
-    controller.shutdown();
-}
-
-#[test]
-fn stream_refuses_unlisted_paths_symlinks_and_removed_tracks() {
-    let fixture = Fixture::new();
-    let listed_outside = fixture.root.join("outside.flac");
-    let listed_symlink = fixture.config.music.join("link.flac");
-    let unlisted_inside = fixture.config.music.join("unlisted.flac");
-    flac(&listed_outside);
-    flac(&unlisted_inside);
-    std::os::unix::fs::symlink(&fixture.path, &listed_symlink).unwrap();
-    let mut library = (*fixture.library).clone();
-    library
-        .tracks
-        .extend([&listed_outside, &listed_symlink].map(|path| Track {
-            path: path.clone(),
-            ..Track::default()
-        }));
-    let roots = files::Roots::new(&fixture.config).unwrap();
-    let state = shared(Arc::new(library));
-    let mut stream = audio::Stream::default();
-    for invalid in [listed_outside, listed_symlink, unlisted_inside] {
-        assert!(stream
-            .open(&roots, &state, &json!({"path":invalid}))
-            .is_err());
-    }
-
-    let path = &fixture.path;
-    let info = stream.open(&roots, &state, &json!({"path":path})).unwrap();
-    let range =
-        json!({"path":path,"size":info["size"],"modified":info["modified"],"offset":0,"length":1});
-    assert!(stream.read(&state, &range).is_ok());
-    fs::OpenOptions::new()
-        .append(true)
-        .open(path)
-        .unwrap()
-        .write_all(b"changed")
-        .unwrap();
-    assert!(stream.read(&state, &range).unwrap_err().contains("changed"));
-
-    let info = stream.open(&roots, &state, &json!({"path":path})).unwrap();
-    let mut range = range;
-    range["size"] = info["size"].clone();
-    range["modified"] = info["modified"].clone();
-    let mut snapshot = state.snapshot.lock().unwrap();
-    snapshot.library = Arc::new(Library::default());
-    snapshot.revision += 1;
-    drop(snapshot);
-    assert!(stream.read(&state, &range).unwrap_err().contains("library"));
 }
 
 #[test]
@@ -650,10 +524,7 @@ fn confirmed_join_is_stable_across_folders_and_survives_a_real_rescan() {
     assert_eq!(read["tracks"][0]["displayAlbumID"], group);
     assert_eq!(read["tracks"][1]["displayAlbumID"], group);
     assert_eq!(read["tracks"][0]["albumGroup"], group);
-    assert!(read["capabilities"]
-        .as_array()
-        .unwrap()
-        .contains(&json!("album-join-v1")));
+    assert_eq!(read["capabilities"], json!(["album-join-v1"]));
     let refreshed =
         Library::load_or_scan(&fixture.config.music, &fixture.config.data, None).unwrap();
     assert_eq!(
