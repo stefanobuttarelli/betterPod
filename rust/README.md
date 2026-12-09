@@ -259,7 +259,7 @@ The inline tests live with `library`, `storage`, `playlists`, `podcasts`, `downl
 
 ## Wi-Fi library editing
 
-Open **Music → Wi-Fi Library** (also available in Settings), then choose **Start Connection**. In the Mac companion app's **betterPod** tab, find the device and enter its eight-digit code. The Mac can browse the library and preview edits to individual tracks or a selection before saving metadata and covers back to betterPod. Discovery and the encrypted connection stay on the local network; no public relay or online account is used. The connection starts only on request and stops on exit or library transfers. The current playback file is protected, including while paused.
+Open **Music → Wi-Fi Library** (also available in Settings), then choose **Start Connection**. In the Mac companion app's **betterPod** tab, find the device and enter its eight-digit code. The Mac can browse the library, play a selected track over Wi-Fi, and preview edits before saving metadata and covers back to betterPod. Discovery and the encrypted connection stay on the local network; no public relay or online account is used. The connection starts only on request and stops on exit or library transfers. The current playback file is protected from edits, including while paused.
 
 See [WIFI_LIBRARY.md](WIFI_LIBRARY.md) for the protocol, local checks and remaining hardware verification. This feature does not install a build on the console, publish a release or change the classic Go application.
 

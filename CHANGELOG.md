@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.1-beta.1 (2026-12-09)
+
+- **Wi-Fi Library playback.** Pair with betterPod for Mac 1.1-beta.2 or later, select a track in the connected library and choose **Play on This Mac**. The Mac plays the original audio through the encrypted Wi-Fi connection and can pause, seek and stop.
+- To try this release from 1.2.0, open **Settings → Software Update**, turn **Beta Versions** on and check for updates.
+
 ## v1.2.0 (2026-12-02)
 
 - The Rust player replaces the Go player on Knulli. Install through Software Update or use the official ZIP and open **betterPod** from Ports.

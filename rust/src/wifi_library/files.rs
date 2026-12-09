@@ -39,7 +39,7 @@ impl Roots {
             data,
         })
     }
-    fn audio(&self, path: &Path) -> Result<PathBuf, String> {
+    pub(super) fn audio(&self, path: &Path) -> Result<PathBuf, String> {
         let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
         if !meta.is_file() || meta.file_type().is_symlink() {
             return Err("Symbolic links and non-regular audio files are read-only".into());
