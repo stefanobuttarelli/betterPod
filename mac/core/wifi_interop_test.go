@@ -382,7 +382,7 @@ func TestLanRustInterop(t *testing.T) {
 	if !bytes.Equal(mediaBefore, lanInteropMedia(t, track.Path)) {
 		t.Fatal("The encoded AAC media changed after remote metadata editing")
 	}
-	if after := decode(track.Path, "after"); !bytes.Equal(before, after) {
+	if after := decode(track.Path, "after"); !lanInteropSamePCM(before, after) {
 		t.Fatal("Decoded AAC audio changed after the actual remote tag and cover edits")
 	}
 
@@ -484,7 +484,7 @@ func TestLanRustInterop(t *testing.T) {
 	}
 	checkOverrides(joinedGroup)
 	if !bytes.Equal(mediaBefore, lanInteropMedia(t, paths[0])) || !bytes.Equal(secondMediaBefore, lanInteropMedia(t, paths[1])) ||
-		!bytes.Equal(before, decode(paths[0], "after-magic-first")) || !bytes.Equal(secondBefore, decode(paths[1], "after-magic-second")) {
+		!lanInteropSamePCM(before, decode(paths[0], "after-magic-first")) || !lanInteropSamePCM(secondBefore, decode(paths[1], "after-magic-second")) {
 		t.Fatal("The remote multi-track Magic batch changed encoded or decoded AAC audio")
 	}
 	lanDisconnect(connection.ID)
@@ -528,6 +528,25 @@ func lanInteropPCM(t *testing.T, wave []byte) []byte {
 	}
 	t.Fatal("The audio converter produced no PCM payload")
 	return nil
+}
+
+func lanInteropSamePCM(before, after []byte) bool {
+	const sampleBytes = 4 // afconvert LEF32
+	if len(before) != len(after) || len(before)%sampleBytes != 0 {
+		return false
+	}
+	// afconvert can vary by a few float32 rounding steps on repeated decodes.
+	// The encoded AAC payload is still compared byte for byte.
+	const tolerance = 1e-6
+	for offset := 0; offset < len(before); offset += sampleBytes {
+		a := float64(math.Float32frombits(binary.LittleEndian.Uint32(before[offset:])))
+		b := float64(math.Float32frombits(binary.LittleEndian.Uint32(after[offset:])))
+		difference := math.Abs(a - b)
+		if math.IsNaN(difference) || difference > tolerance {
+			return false
+		}
+	}
+	return true
 }
 
 func lanInteropMedia(t *testing.T, path string) []byte {
