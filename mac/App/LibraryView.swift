@@ -115,17 +115,6 @@ struct LibraryView: View {
             .labelsHidden().fixedSize()
             .controlSize(.small)
             Spacer(minLength: 4)
-            if let playTrack {
-                let track = model.selection.count == 1 ? model.selectedTracks.first : nil
-                Button {
-                    if let track { playTrack(track) }
-                } label: {
-                    Label("Play on This Mac", systemImage: "play.fill")
-                }
-                .buttonStyle(PodButtonStyle(compact: true))
-                .disabled(model.busy || track == nil)
-                .help("Select one track to play it from betterPod over Wi-Fi")
-            }
             Button { model.changesOnly.toggle() } label: { Label("Changes", systemImage: "pencil.line") }
                 .buttonStyle(PodButtonStyle(selected: model.changesOnly, compact: true))
                 .help("Show only tracks with edited or saved tags or covers")
@@ -182,10 +171,9 @@ struct LibraryView: View {
         .onDeleteCommand {
             if !model.isRemote { model.removeSelection(undoManager: undoManager) }
         }
-        .contextMenu(forSelectionType: String.self) { ids in
-            if let playTrack, ids.count == 1, let id = ids.first,
-               let track = model.tracks.first(where: { $0.id == id }) {
-                Button("Play on This Mac") { playTrack(track) }
+        .contextMenu(forSelectionType: String.self, menu: { ids in
+            if let playTrack, let track = singleTrack(in: ids) {
+                Button("Play") { playTrack(track) }
                     .disabled(model.busy)
                 Divider()
             }
@@ -208,7 +196,20 @@ struct LibraryView: View {
                     model.removeSelection(undoManager: undoManager)
                 }.disabled(model.busy || ids.isEmpty)
             }
+        }, primaryAction: primaryPlaybackAction)
+    }
+
+    private var primaryPlaybackAction: ((Set<String>) -> Void)? {
+        guard let playTrack else { return nil }
+        return { ids in
+            guard !model.busy, let track = singleTrack(in: ids) else { return }
+            playTrack(track)
         }
+    }
+
+    private func singleTrack(in ids: Set<String>) -> LibraryDraft? {
+        guard ids.count == 1, let id = ids.first else { return nil }
+        return model.tracks.first { $0.id == id }
     }
 
     // MARK: Inspector

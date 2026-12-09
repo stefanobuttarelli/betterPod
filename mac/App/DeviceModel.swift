@@ -5,7 +5,8 @@ import Foundation
 @MainActor
 final class DeviceModel: ObservableObject {
     let library = LibraryModel()
-    let playback = DevicePlayback()
+    let playback: DevicePlayback
+    private let mediaCommands: PlaybackMediaCommands
     @Published var devices: [LanDevice] = []
     @Published var selectedDevice = ""
     @Published var code = ""
@@ -20,6 +21,12 @@ final class DeviceModel: ObservableObject {
     private var session: LanSession?
     private var generation = 0
     private var task: Task<Void, Never>?
+
+    init() {
+        let playback = DevicePlayback()
+        self.playback = playback
+        self.mediaCommands = PlaybackMediaCommands(playback: playback)
+    }
 
     var busy: Bool { connecting || library.busy }
     var supportsAudioStreaming: Bool { session?.supportsAudioStreaming == true }
@@ -119,8 +126,14 @@ final class DeviceModel: ObservableObject {
 
     func play(_ track: LibraryDraft) {
         guard connected, !busy, let session, session.supportsAudioStreaming else { return }
-        let path = track.original.path
-        playback.play(path: path, title: track.sortTitle, info: {
+        let rows = library.visibleTracks
+        guard let start = rows.firstIndex(where: { $0.id == track.id }) else { return }
+        let queue = rows.map { row in
+            DevicePlayback.Track(path: row.original.path, title: row.sortTitle,
+                                 artist: row[.artist].trimmingCharacters(in: .whitespacesAndNewlines),
+                                 album: row.effectiveAlbum.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        playback.play(queue, startingAt: start, info: { path in
             try await LanEngine.audioInfo(session, path: path)
         }, fetch: { path, info, offset, length in
             try await LanEngine.audioRange(session, path: path, info: info, offset: offset, length: length)

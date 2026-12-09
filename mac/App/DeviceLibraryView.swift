@@ -118,51 +118,101 @@ struct DeviceLibraryView: View {
 
 struct DevicePlaybackBar: View {
     @ObservedObject var playback: DevicePlayback
+    @ObservedObject var library: LibraryModel
+    let playTrack: ((LibraryDraft) -> Void)?
+
+    private var idleTrack: LibraryDraft? {
+        guard !library.busy, library.selection.count == 1 else { return nil }
+        return library.selectedTracks.first
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             if let error = playback.error {
                 PodBanner(text: error, isError: true) { playback.dismissError() }
             }
-            if let title = playback.title {
-                HStack(spacing: 12) {
-                    Button { playback.togglePause() } label: {
-                        Label(playback.isPlaying ? "Pause" : "Resume",
-                              systemImage: playback.isPlaying ? "pause.fill" : "play.fill")
-                    }
-                    .help(playback.isPlaying ? "Pause" : "Resume")
-                    Button { playback.stop() } label: { Label("Stop", systemImage: "stop.fill") }
-                        .help("Stop playback")
-                    HStack(spacing: 7) {
-                        Text(title).font(.callout.weight(.medium)).lineLimit(1).help(title)
-                        Color.clear.frame(width: 14, height: 14).overlay {
-                            if playback.isLoading {
-                                ProgressView().controlSize(.small).accessibilityLabel("Loading audio")
-                            }
-                        }
-                    }
-                    if let duration = playback.duration, duration > 0 {
-                        PlaybackPosition(playback: playback, duration: duration)
-                    } else {
-                        Spacer()
-                    }
+            if let track = playback.track {
+                transportRow {
+                    activeControls(track)
                 }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .padding(.horizontal, 14)
-                .frame(height: 40)
+            } else if let playTrack {
+                transportRow {
+                    idleControls(playTrack)
+                }
             }
         }
         .background(Pod.strip)
         .overlay(alignment: .top) {
-            if playback.title != nil || playback.error != nil { Pod.hairline.frame(height: 1) }
+            if playback.track != nil || playTrack != nil || playback.error != nil {
+                Pod.hairline.frame(height: 1)
+            }
         }
+    }
+
+    private func transportRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 12, content: content)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 14)
+            .frame(height: 40)
+    }
+
+    @ViewBuilder private func activeControls(_ track: DevicePlayback.Track) -> some View {
+        Button { playback.previous() } label: { Label("Previous Track", systemImage: "backward.end.fill") }
+            .disabled(!playback.canGoPrevious)
+            .help("Previous Track")
+        Button { playback.togglePause() } label: {
+            Label(playback.isPlaying ? "Pause" : "Play", systemImage: playback.isPlaying ? "pause.fill" : "play.fill")
+        }
+        .help(playback.isPlaying ? "Pause" : "Play")
+        Button { playback.next() } label: { Label("Next Track", systemImage: "forward.end.fill") }
+            .disabled(!playback.canGoNext)
+            .help("Next Track")
+        Button { playback.stop() } label: { Label("Stop", systemImage: "stop.fill") }
+            .help("Stop playback")
+
+        HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(track.title).font(.callout.weight(.medium)).lineLimit(1).help(track.title)
+                let details = [track.artist, track.album].filter { !$0.isEmpty }.joined(separator: " · ")
+                if !details.isEmpty {
+                    Text(details).font(.caption).foregroundStyle(Pod.secondaryText).lineLimit(1).help(details)
+                }
+            }
+            .frame(maxWidth: 220, alignment: .leading)
+            Color.clear.frame(width: 14, height: 14).overlay {
+                if playback.isLoading {
+                    ProgressView().controlSize(.small).accessibilityLabel("Loading audio")
+                }
+            }
+        }
+        if let duration = playback.duration, duration > 0 {
+            PlaybackPosition(playback: playback, duration: duration, generation: playback.itemGeneration)
+                .id(playback.itemGeneration)
+        } else {
+            Spacer()
+        }
+    }
+
+    @ViewBuilder private func idleControls(_ playTrack: @escaping (LibraryDraft) -> Void) -> some View {
+        let track = idleTrack
+        Button {
+            if let track { playTrack(track) }
+        } label: {
+            Label("Play", systemImage: "play.fill")
+        }
+        .disabled(track == nil)
+        .help("Play the selected track")
+        Text(track?.sortTitle ?? "Double-click a track to play")
+            .font(.callout).foregroundStyle(Pod.secondaryText).lineLimit(1)
+        Spacer()
     }
 }
 
 private struct PlaybackPosition: View {
     @ObservedObject var playback: DevicePlayback
     let duration: Double
+    let generation: Int
     @State private var scrubbing = false
     @State private var scrubPosition = 0.0
 
@@ -172,10 +222,12 @@ private struct PlaybackPosition: View {
         Text(formatTime(position)).frame(minWidth: 42, alignment: .trailing)
             .font(.caption.monospacedDigit()).foregroundStyle(Pod.secondaryText)
         Slider(value: Binding(get: { position }, set: { value in
+            guard playback.itemGeneration == generation else { return }
             if scrubbing { scrubPosition = value } else { playback.seek(to: value) }
         }), in: 0...duration) {
             Text("Playback position")
         } onEditingChanged: { editing in
+            guard playback.itemGeneration == generation else { return }
             if editing {
                 scrubPosition = position
                 scrubbing = true

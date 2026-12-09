@@ -27,6 +27,11 @@ struct MacWorkspace: View {
         model.shareGoing || library.updatesBlocked || device.updatesBlocked
     }
 
+    private var playDeviceTrack: ((LibraryDraft) -> Void)? {
+        guard section == .device, device.connected, device.supportsAudioStreaming else { return nil }
+        return { device.play($0) }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -35,7 +40,7 @@ struct MacWorkspace: View {
                 Pod.sidebarBorder.frame(width: 1)
                 VStack(spacing: 0) {
                     detail.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    DevicePlaybackBar(playback: device.playback)
+                    DevicePlaybackBar(playback: device.playback, library: device.library, playTrack: playDeviceTrack)
                 }
             }
         }

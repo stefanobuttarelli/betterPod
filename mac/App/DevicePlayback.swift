@@ -4,40 +4,88 @@ import Foundation
 
 @MainActor
 final class DevicePlayback: ObservableObject {
-    @Published private(set) var title: String?
+    struct Track: Equatable, Sendable {
+        let path: String
+        let title: String
+        let artist: String
+        let album: String
+    }
+
+    @Published private(set) var track: Track?
     @Published private(set) var isLoading = false
     @Published private(set) var isPlaying = false
     @Published private(set) var position = 0.0
     @Published private(set) var duration: Double?
     @Published private(set) var error: String?
 
+    var title: String? { track?.title }
+    var itemGeneration: Int { generation }
+    var canGoPrevious: Bool { (playQueue?.index ?? 0) > 0 }
+    var canGoNext: Bool {
+        guard let playQueue else { return false }
+        return playQueue.index + 1 < playQueue.tracks.count
+    }
+
+    private struct Queue {
+        let tracks: [Track]
+        var index: Int
+        let info: @Sendable (String) async throws -> DeviceAudioInfo
+        let fetch: DeviceAudioLoader.Fetch
+    }
+
     private let player = AVPlayer()
+    private var playQueue: Queue?
     private var generation = 0
     private var preparation: Task<Void, Never>?
     private var loader: DeviceAudioLoader?
     private var observations: [NSKeyValueObservation] = []
-    private var notifications: [NSObjectProtocol] = []
+    private var failureObserver: NSObjectProtocol?
+    private var endObserver: NSObjectProtocol?
+    private var endObservationGeneration = 0
     private var timeObserver: Any?
     private var pendingSeek: UUID?
     private var ended = false
 
     func play(
-        path: String,
-        title: String,
-        info: @escaping @Sendable () async throws -> DeviceAudioInfo,
+        _ tracks: [Track],
+        startingAt index: Int,
+        info: @escaping @Sendable (String) async throws -> DeviceAudioInfo,
         fetch: @escaping @Sendable (String, DeviceAudioInfo, Int64, Int) async throws -> Data
     ) {
-        stop()
-        self.title = title
+        guard tracks.indices.contains(index) else { return }
+        playQueue = Queue(tracks: tracks, index: index, info: info, fetch: fetch)
+        start(index)
+    }
+
+    func previous() {
+        guard let playQueue, canGoPrevious else { return }
+        start(playQueue.index - 1)
+    }
+
+    func next() {
+        guard let playQueue, canGoNext else { return }
+        start(playQueue.index + 1)
+    }
+
+    private func start(_ index: Int) {
+        guard var playQueue else { return }
+        playQueue.index = index
+        self.playQueue = playQueue
+        let track = playQueue.tracks[index]
+        let info = playQueue.info
+        let fetch = playQueue.fetch
+        resetItem()
+        self.track = track
+        error = nil
         isLoading = true
         isPlaying = true
         let epoch = generation
         preparation = Task { [weak self] in
             do {
-                let audio = try await info()
+                let audio = try await info(track.path)
                 guard let self, generation == epoch, !Task.isCancelled else { return }
                 preparation = nil
-                try install(path: path, info: audio, fetch: fetch, epoch: epoch)
+                try install(path: track.path, info: audio, fetch: fetch, epoch: epoch)
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.fail(error.localizedDescription, epoch: epoch)
@@ -46,30 +94,57 @@ final class DevicePlayback: ObservableObject {
     }
 
     func togglePause() {
-        guard title != nil else { return }
-        if isPlaying {
-            isPlaying = false
-            player.pause()
-        } else {
-            if ended || duration == position { seek(to: 0) }
-            isPlaying = true
-            player.play()
+        if isPlaying { pause() } else { resume() }
+    }
+
+    func pause() {
+        guard isPlaying else { return }
+        isPlaying = false
+        player.pause()
+        if pendingSeek == nil { updatePosition() }
+        updateStatus(epoch: generation)
+    }
+
+    func resume() {
+        guard let playQueue, !isPlaying else { return }
+        if player.currentItem == nil && preparation == nil {
+            start(playQueue.index)
+            return
         }
+        isPlaying = true
+        if pendingSeek == nil, ended || duration == position { seek(to: 0) }
+        if pendingSeek == nil { player.play() }
         updateStatus(epoch: generation)
     }
 
     func seek(to seconds: Double) {
-        guard let duration, seconds.isFinite else { return }
+        guard let item = player.currentItem, let duration, seconds.isFinite else { return }
         let target = min(max(seconds, 0), duration)
+        let atEnd = target == duration
+        let time = atEnd ? item.duration : CMTime(seconds: target, preferredTimescale: 600_000)
         let request = UUID()
         let epoch = generation
         ended = false
         pendingSeek = request
         position = target
-        player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { [weak self] _ in
+        // An EOF report from a superseded seek must not skip the current song.
+        removeEndObserver()
+        player.pause()
+        item.cancelPendingSeeks()
+        updateStatus(epoch: epoch)
+        item.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
             Task { @MainActor in
                 guard let self, self.generation == epoch, self.pendingSeek == request else { return }
                 self.pendingSeek = nil
+                self.updatePosition()
+                self.observeEnd(of: item, epoch: epoch)
+                if finished && atEnd {
+                    self.position = duration
+                    self.finish(epoch: epoch)
+                } else if self.isPlaying {
+                    self.player.play()
+                }
+                self.updateStatus(epoch: epoch)
             }
         }
     }
@@ -79,26 +154,35 @@ final class DevicePlayback: ObservableObject {
     }
 
     func stop() {
+        playQueue = nil
+        resetItem()
+        track = nil
+        error = nil
+    }
+
+    private func resetItem() {
         generation += 1
         preparation?.cancel()
         preparation = nil
+        player.pause()
         loader?.invalidate()
         observations.removeAll()
-        notifications.forEach { NotificationCenter.default.removeObserver($0) }
-        notifications.removeAll()
+        removeEndObserver()
+        if let failureObserver {
+            NotificationCenter.default.removeObserver(failureObserver)
+            self.failureObserver = nil
+        }
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
             self.timeObserver = nil
         }
-        player.pause()
+        player.currentItem?.cancelPendingSeeks()
         player.replaceCurrentItem(with: nil)
         loader = nil
-        title = nil
         isPlaying = false
         isLoading = false
         position = 0
         duration = nil
-        error = nil
         pendingSeek = nil
         ended = false
     }
@@ -106,7 +190,8 @@ final class DevicePlayback: ObservableObject {
     deinit {
         preparation?.cancel()
         loader?.invalidate()
-        notifications.forEach { NotificationCenter.default.removeObserver($0) }
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
         if let timeObserver { player.removeTimeObserver(timeObserver) }
     }
 
@@ -118,7 +203,7 @@ final class DevicePlayback: ObservableObject {
     ) throws {
         guard info.size > 0 else { throw LibraryError("This betterPod track is empty.") }
         guard let contentType = Self.contentType(for: info.format),
-              let url = URL(string: "betterpod-audio://device/track.\(info.format)") else {
+              let url = URL(string: "betterpod-audio://device/\(epoch).\(info.format)") else {
             throw LibraryError(Self.formatError(info.format))
         }
         let loader = DeviceAudioLoader(path: path, info: info, contentType: contentType, fetch: fetch) { [weak self] error in
@@ -143,20 +228,16 @@ final class DevicePlayback: ObservableObject {
                 Task { @MainActor in self?.updateStatus(epoch: epoch) }
             },
         ]
-        let center = NotificationCenter.default
-        notifications = [
-            center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.finish(epoch: epoch) }
-            },
-            center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.fail(Self.formatError(info.format), epoch: epoch) }
-            },
-        ]
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
+        observeEnd(of: item, epoch: epoch)
+        failureObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.fail(Self.formatError(info.format), epoch: epoch) }
+        }
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.generation == epoch, self.pendingSeek == nil,
-                      !self.ended, time.seconds.isFinite else { return }
-                self.position = max(0, time.seconds)
+                guard let self, self.generation == epoch, self.pendingSeek == nil, !self.ended else { return }
+                self.updatePosition()
             }
         }
         if isPlaying { player.play() }
@@ -169,21 +250,55 @@ final class DevicePlayback: ObservableObject {
             return
         }
         let length = item.duration.seconds
-        if length.isFinite && length > 0 { duration = length }
-        isLoading = item.status == .unknown || (isPlaying && player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
+        if length.isFinite, length > 0, duration != length { duration = length }
+        let loading = pendingSeek != nil || item.status == .unknown ||
+            (isPlaying && player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
+        if isLoading != loading { isLoading = loading }
+    }
+
+    private func updatePosition() {
+        let current = player.currentTime().seconds
+        guard current.isFinite else { return }
+        let position = max(0, min(current, duration ?? current))
+        if self.position != position { self.position = position }
+    }
+
+    private func observeEnd(of item: AVPlayerItem, epoch: Int) {
+        let observation = endObservationGeneration
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.endObservationGeneration == observation else { return }
+                self.finish(epoch: epoch)
+            }
+        }
+    }
+
+    private func removeEndObserver() {
+        endObservationGeneration += 1
+        if let endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
     }
 
     private func finish(epoch: Int) {
-        guard generation == epoch else { return }
+        guard generation == epoch, pendingSeek == nil, !ended else { return }
+        if isPlaying && canGoNext {
+            next()
+            return
+        }
         ended = true
         isPlaying = false
         isLoading = false
+        player.pause()
         if let duration { position = duration }
     }
 
     private func fail(_ message: String, epoch: Int) {
         guard generation == epoch else { return }
-        stop()
+        resetItem()
         error = message
     }
 

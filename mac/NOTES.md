@@ -1,5 +1,7 @@
 **betterPod** for macOS edits your music library, connects to your betterPod over Wi-Fi, and sends songs and albums with an eight-digit code.
 
+**1.1-beta.3 (beta):** double-click a track in the connected library to play it. Playback continues in the visible library order. The bar adds previous and next track controls, the Mac's media keys work during playback, and seeking lands at the selected time.
+
 **1.1-beta.2 (beta):** the Mac app is now named **betterPod**. After pairing with a player that supports Wi-Fi audio, select a track and choose **Play on This Mac**. You can pause, seek and stop from the playback bar. Share still sends to betterPod 0.69 and later on Knulli.
 
 **1.1-beta.1 (beta):** betterPod Share also tidies your music before it goes to a betterPod.
